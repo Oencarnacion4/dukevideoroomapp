@@ -89,68 +89,71 @@ function RosterTable({
       {rows.length === 0 ? (
         <p className="text-[13px] text-(--color-text-50)">{emptyLabel}</p>
       ) : (
-        <div className="overflow-x-auto border border-(--color-divider)">
-          <table className="w-full border-collapse text-[11px]">
-            <thead>
-              <tr className="border-b border-(--color-divider) text-left">
-                <th className="p-1.5 font-medium text-(--color-text-55)">
-                  Game
+        // table-fixed + no whitespace-nowrap: long names wrap instead of
+        // pushing the table wider than the screen, so the whole thing — every
+        // role column included — fits in one screenshot with no horizontal
+        // scrolling or cropping needed.
+        <table className="w-full table-fixed border-collapse border border-(--color-divider) text-[10.5px]">
+          <colgroup>
+            <col className="w-[26%]" />
+          </colgroup>
+          <thead>
+            <tr className="border-b border-(--color-divider) text-left">
+              <th className="p-1 font-medium text-(--color-text-55)">Game</th>
+              {roles.map((role) => (
+                <th
+                  key={role}
+                  className="p-1 font-medium text-(--color-text-55)"
+                >
+                  {shortRoleLabel(role)}
                 </th>
-                {roles.map((role) => (
-                  <th
-                    key={role}
-                    className="p-1.5 font-medium text-(--color-text-55)"
-                  >
-                    {shortRoleLabel(role)}
-                  </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={`${row.date}|${row.opponent}`}
+                className="border-b border-(--color-divider) last:border-b-0"
+              >
+                <td className="p-1 align-top">
+                  <span className="block font-medium break-words">
+                    {row.homeAway === "home"
+                      ? "vs. "
+                      : row.homeAway === "away"
+                        ? "at "
+                        : ""}
+                    {row.opponent}
+                  </span>
+                  <span className="block text-(--color-text-50)">
+                    {formatShortDate(row.date)}
+                  </span>
+                </td>
+                {row.cells.map((entries, i) => (
+                  <td key={roles[i]} className="p-1 align-top">
+                    {entries.length === 0 && (
+                      <span className="text-(--color-text-50)">—</span>
+                    )}
+                    {entries.map((entry, j) => {
+                      const meta = shiftStatusMeta(entry.status);
+                      return (
+                        <span key={j} className="block break-words">
+                          {entry.name}
+                          {entry.status !== "accepted" && (
+                            <span className="text-(--color-text-50)">
+                              {" "}
+                              ({meta.label})
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </td>
                 ))}
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={`${row.date}|${row.opponent}`}
-                  className="border-b border-(--color-divider) last:border-b-0"
-                >
-                  <td className="p-1.5 align-top">
-                    <span className="block font-medium whitespace-nowrap">
-                      {row.homeAway === "home"
-                        ? "vs. "
-                        : row.homeAway === "away"
-                          ? "at "
-                          : ""}
-                      {row.opponent}
-                    </span>
-                    <span className="block text-(--color-text-50)">
-                      {formatShortDate(row.date)}
-                    </span>
-                  </td>
-                  {row.cells.map((entries, i) => (
-                    <td key={roles[i]} className="p-1.5 align-top">
-                      {entries.length === 0 && (
-                        <span className="text-(--color-text-50)">—</span>
-                      )}
-                      {entries.map((entry, j) => {
-                        const meta = shiftStatusMeta(entry.status);
-                        return (
-                          <span key={j} className="block whitespace-nowrap">
-                            {entry.name}
-                            {entry.status !== "accepted" && (
-                              <span className="text-(--color-text-50)">
-                                {" "}
-                                ({meta.label})
-                              </span>
-                            )}
-                          </span>
-                        );
-                      })}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       )}
     </div>
   );
