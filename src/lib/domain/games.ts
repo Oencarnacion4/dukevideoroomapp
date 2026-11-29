@@ -242,7 +242,11 @@ export function distinctGames(
 
 export interface GameStat {
   profileId: string;
-  /** Signed up for (accepted a game-day role) — live, used for the sign-up fairness nudge. */
+  /**
+   * Assigned to a game-day role, whether or not they've tapped Accept yet —
+   * used for the sign-up fairness nudge. Doesn't count a slot they declined
+   * or tried to swap away.
+   */
   claimed: number;
   /** Actually clocked in for, verified via a linked, approved time entry — the trustworthy season total. */
   worked: number;
@@ -258,7 +262,7 @@ export function computeGameStats(
     (stats[id] ??= { profileId: id, claimed: 0, worked: 0 });
 
   for (const s of gameShifts) {
-    if (s.status === "accepted" && s.assignee_id)
+    if ((s.status === "accepted" || s.status === "pending") && s.assignee_id)
       get(s.assignee_id).claimed += 1;
   }
 

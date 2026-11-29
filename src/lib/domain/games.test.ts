@@ -131,13 +131,24 @@ describe("computeGameStats", () => {
     { id: "s3", status: "accepted" as const, assignee_id: "maya" },
     { id: "s4", status: "open" as const, assignee_id: null },
     { id: "s5", status: "declined" as const, assignee_id: "sam" },
+    { id: "s6", status: "pending" as const, assignee_id: "charlie" },
   ];
 
-  it("counts claimed from accepted, assigned shifts only", () => {
+  it("counts claimed from accepted or pending assigned shifts, not open or declined ones", () => {
     const stats = computeGameStats(shifts, []);
     expect(stats["jon"].claimed).toBe(2);
     expect(stats["maya"].claimed).toBe(1);
     expect(stats["sam"]).toBeUndefined();
+  });
+
+  it("counts a pending (not-yet-accepted) assignment too — they're still on the hook for it", () => {
+    const stats = computeGameStats(shifts, []);
+    expect(stats["charlie"].claimed).toBe(1);
+  });
+
+  it("doesn't count a swap-in-progress slot — they're trying to get off it", () => {
+    const stats = computeGameStats([{ id: "s7", status: "swap_sent" as const, assignee_id: "riley" }], []);
+    expect(stats["riley"]).toBeUndefined();
   });
 
   it("counts worked from approved entries linked to a game shift, ignoring unrelated or unapproved ones", () => {
