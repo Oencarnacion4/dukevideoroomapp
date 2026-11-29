@@ -70,12 +70,20 @@ export default async function GamesStatsPage() {
         </div>
 
         {isAdmin && (
-          <Link
-            href="/schedule/games/new"
-            className="text-center text-[13px] font-medium text-(--color-accent-700)"
-          >
-            Import season games
-          </Link>
+          <div className="flex flex-col gap-2">
+            <Link
+              href="/schedule/games/roster"
+              className="text-center text-[13px] font-medium text-(--color-accent-700)"
+            >
+              See every game &amp; who&apos;s assigned
+            </Link>
+            <Link
+              href="/schedule/games/new"
+              className="text-center text-[13px] font-medium text-(--color-accent-700)"
+            >
+              Import season games
+            </Link>
+          </div>
         )}
       </div>
     </div>

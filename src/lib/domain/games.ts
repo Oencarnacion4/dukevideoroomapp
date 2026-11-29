@@ -1,4 +1,11 @@
-import type { HomeAway, SessionType, Shift, TimeEntry } from "@/lib/types";
+import type {
+  HomeAway,
+  Profile,
+  SessionType,
+  Shift,
+  ShiftStatus,
+  TimeEntry,
+} from "@/lib/types";
 import { toMinutes } from "./time";
 
 /** The three jobs covered per game — reuses the existing (previously unused) shifts.camera_role field. */
@@ -278,6 +285,91 @@ export function computeGameStats(
   }
 
   return stats;
+}
+
+export interface GameRosterEntry {
+  name: string;
+  status: ShiftStatus;
+}
+
+export interface GameRosterRow {
+  date: string;
+  opponent: string;
+  homeAway: HomeAway | null;
+  location: string;
+  /** Same length/order as the `roles` array returned alongside these rows — one slot per role. */
+  cells: GameRosterEntry[][];
+}
+
+/**
+ * One row per game, one column per role actually used this season (so a
+ * Shadow column only shows up once someone's been assigned one) — a single
+ * screen to audit who's on what, instead of opening every game in Game Prep
+ * one at a time.
+ */
+export function gamesRoster(
+  gameShifts: Pick<
+    Shift,
+    | "date"
+    | "opponent"
+    | "home_away"
+    | "location"
+    | "camera_role"
+    | "assignee_id"
+    | "status"
+  >[],
+  crew: Pick<Profile, "id" | "full_name">[],
+): { roles: string[]; rows: GameRosterRow[] } {
+  const nameById = new Map(crew.map((c) => [c.id, c.full_name]));
+  const roles = ASSIGNABLE_GAME_ROLES.filter((role) =>
+    gameShifts.some((s) => s.camera_role === role),
+  );
+
+  const games = new Map<
+    string,
+    {
+      date: string;
+      opponent: string;
+      homeAway: HomeAway | null;
+      location: string;
+    }
+  >();
+  for (const s of gameShifts) {
+    if (!s.opponent) continue;
+    const key = `${s.date}|${s.opponent}`;
+    if (!games.has(key))
+      games.set(key, {
+        date: s.date,
+        opponent: s.opponent,
+        homeAway: s.home_away,
+        location: s.location,
+      });
+  }
+
+  const rows = Array.from(games.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((g) => ({
+      date: g.date,
+      opponent: g.opponent,
+      homeAway: g.homeAway,
+      location: g.location,
+      cells: roles.map((role) =>
+        gameShifts
+          .filter(
+            (s) =>
+              s.date === g.date &&
+              s.opponent === g.opponent &&
+              s.camera_role === role &&
+              s.assignee_id,
+          )
+          .map((s) => ({
+            name: nameById.get(s.assignee_id!) ?? "Unknown",
+            status: s.status,
+          })),
+      ),
+    }));
+
+  return { roles, rows };
 }
 
 /**
