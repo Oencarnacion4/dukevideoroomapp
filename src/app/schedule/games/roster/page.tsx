@@ -7,7 +7,12 @@ import { gamesRoster, type GameRosterRow } from "@/lib/domain/games";
 import { shiftStatusMeta } from "@/lib/domain/shift-view";
 import { formatShortDate } from "@/lib/domain/time";
 import { OverlayHeader } from "@/components/chrome/OverlayHeader";
-import { Card } from "@/components/ui/Card";
+
+/** Short enough to keep every role column on one phone screen at once. */
+function shortRoleLabel(role: string): string {
+  if (role === "Offense-Defense") return "O-D";
+  return role;
+}
 
 export default async function GamesRosterPage() {
   const supabase = await createClient();
@@ -39,13 +44,13 @@ export default async function GamesRosterPage() {
           </p>
         ) : (
           <>
-            <RosterSection
+            <RosterTable
               title="Played"
               rows={played}
               roles={roles}
               emptyLabel="No games played yet."
             />
-            <RosterSection
+            <RosterTable
               title="Upcoming"
               rows={upcoming}
               roles={roles}
@@ -65,7 +70,7 @@ export default async function GamesRosterPage() {
   );
 }
 
-function RosterSection({
+function RosterTable({
   title,
   rows,
   roles,
@@ -77,69 +82,75 @@ function RosterSection({
   emptyLabel: string;
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-(--color-text-55)">
         {title}
       </p>
       {rows.length === 0 ? (
         <p className="text-[13px] text-(--color-text-50)">{emptyLabel}</p>
       ) : (
-        rows.map((row) => (
-          <Card
-            key={`${row.date}|${row.opponent}`}
-            blueprint
-            className="flex flex-col gap-2 p-3.5"
-          >
-            <div>
-              <h3 className="font-(family-name:--font-heading) text-[15px] font-semibold">
-                {row.homeAway === "home"
-                  ? "vs. "
-                  : row.homeAway === "away"
-                    ? "at "
-                    : ""}
-                {row.opponent}
-              </h3>
-              <p className="text-[11.5px] text-(--color-text-50)">
-                {formatShortDate(row.date)} · {row.location}
-              </p>
-            </div>
-            <div className="flex flex-col gap-1.5 border-t border-(--color-divider) pt-2">
-              {roles.map((role, i) => {
-                const entries = row.cells[i];
-                return (
-                  <div
+        <div className="overflow-x-auto border border-(--color-divider)">
+          <table className="w-full border-collapse text-[11px]">
+            <thead>
+              <tr className="border-b border-(--color-divider) text-left">
+                <th className="p-1.5 font-medium text-(--color-text-55)">
+                  Game
+                </th>
+                {roles.map((role) => (
+                  <th
                     key={role}
-                    className="flex items-start justify-between gap-3 text-[12.5px]"
+                    className="p-1.5 font-medium text-(--color-text-55)"
                   >
-                    <span className="shrink-0 font-medium text-(--color-text-55)">
-                      {role}
+                    {shortRoleLabel(role)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr
+                  key={`${row.date}|${row.opponent}`}
+                  className="border-b border-(--color-divider) last:border-b-0"
+                >
+                  <td className="p-1.5 align-top">
+                    <span className="block font-medium whitespace-nowrap">
+                      {row.homeAway === "home"
+                        ? "vs. "
+                        : row.homeAway === "away"
+                          ? "at "
+                          : ""}
+                      {row.opponent}
                     </span>
-                    <span className="text-right">
-                      {entries.length === 0 ? (
+                    <span className="block text-(--color-text-50)">
+                      {formatShortDate(row.date)}
+                    </span>
+                  </td>
+                  {row.cells.map((entries, i) => (
+                    <td key={roles[i]} className="p-1.5 align-top">
+                      {entries.length === 0 && (
                         <span className="text-(--color-text-50)">—</span>
-                      ) : (
-                        entries.map((entry, j) => {
-                          const meta = shiftStatusMeta(entry.status);
-                          return (
-                            <span key={j} className="block">
-                              {entry.name}
-                              {entry.status !== "accepted" && (
-                                <span className="text-(--color-text-50)">
-                                  {" "}
-                                  ({meta.label})
-                                </span>
-                              )}
-                            </span>
-                          );
-                        })
                       )}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-        ))
+                      {entries.map((entry, j) => {
+                        const meta = shiftStatusMeta(entry.status);
+                        return (
+                          <span key={j} className="block whitespace-nowrap">
+                            {entry.name}
+                            {entry.status !== "accepted" && (
+                              <span className="text-(--color-text-50)">
+                                {" "}
+                                ({meta.label})
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
