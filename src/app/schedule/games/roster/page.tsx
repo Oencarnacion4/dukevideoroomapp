@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAllProfiles, getCurrentProfile } from "@/lib/data/profiles";
 import { listGameShifts } from "@/lib/data/shifts";
-import { gamesRoster } from "@/lib/domain/games";
+import { gamesRoster, type GameRosterRow } from "@/lib/domain/games";
 import { shiftStatusMeta } from "@/lib/domain/shift-view";
 import { formatShortDate } from "@/lib/domain/time";
 import { OverlayHeader } from "@/components/chrome/OverlayHeader";
+import { Card } from "@/components/ui/Card";
 
 export default async function GamesRosterPage() {
   const supabase = await createClient();
@@ -19,11 +20,14 @@ export default async function GamesRosterPage() {
     listGameShifts(supabase),
   ]);
   const { roles, rows } = gamesRoster(gameShifts, crew);
+  const today = new Date().toISOString().slice(0, 10);
+  const played = rows.filter((r) => r.date < today);
+  const upcoming = rows.filter((r) => r.date >= today);
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-(--color-bg)">
       <OverlayHeader eyebrow="Schedule" title="Game roster" />
-      <div className="flex flex-1 flex-col gap-3 p-4 pb-24">
+      <div className="flex flex-1 flex-col gap-4 p-4 pb-24">
         <p className="text-[13px] text-(--color-text-62)">
           Every game this season and who&apos;s assigned to each role — for
           checking the numbers at a glance instead of opening each one.
@@ -34,68 +38,20 @@ export default async function GamesRosterPage() {
             No games on the schedule yet.
           </p>
         ) : (
-          <div className="overflow-x-auto border border-(--color-divider)">
-            <table className="w-full min-w-max border-collapse text-[12.5px]">
-              <thead>
-                <tr className="border-b border-(--color-divider) text-left">
-                  <th className="p-2 font-medium text-(--color-text-55)">
-                    Date
-                  </th>
-                  <th className="p-2 font-medium text-(--color-text-55)">
-                    Opponent
-                  </th>
-                  {roles.map((role) => (
-                    <th
-                      key={role}
-                      className="p-2 font-medium text-(--color-text-55) whitespace-nowrap"
-                    >
-                      {role}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={`${row.date}|${row.opponent}`}
-                    className="border-b border-(--color-divider) last:border-b-0"
-                  >
-                    <td className="p-2 whitespace-nowrap align-top">
-                      {formatShortDate(row.date)}
-                    </td>
-                    <td className="p-2 whitespace-nowrap align-top">
-                      {row.homeAway === "home"
-                        ? "vs. "
-                        : row.homeAway === "away"
-                          ? "at "
-                          : ""}
-                      {row.opponent}
-                    </td>
-                    {row.cells.map((entries, i) => (
-                      <td key={roles[i]} className="p-2 align-top">
-                        {entries.length === 0 && (
-                          <span className="text-(--color-text-50)">—</span>
-                        )}
-                        {entries.map((entry, j) => {
-                          const meta = shiftStatusMeta(entry.status);
-                          return (
-                            <div key={j} className="whitespace-nowrap">
-                              {entry.name}
-                              {entry.status !== "accepted" && (
-                                <span className="ml-1 text-(--color-text-50)">
-                                  ({meta.label})
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <RosterSection
+              title="Played"
+              rows={played}
+              roles={roles}
+              emptyLabel="No games played yet."
+            />
+            <RosterSection
+              title="Upcoming"
+              rows={upcoming}
+              roles={roles}
+              emptyLabel="Nothing left on the schedule."
+            />
+          </>
         )}
 
         <Link
@@ -105,6 +61,86 @@ export default async function GamesRosterPage() {
           Back to leaderboard
         </Link>
       </div>
+    </div>
+  );
+}
+
+function RosterSection({
+  title,
+  rows,
+  roles,
+  emptyLabel,
+}: {
+  title: string;
+  rows: GameRosterRow[];
+  roles: string[];
+  emptyLabel: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-(--color-text-55)">
+        {title}
+      </p>
+      {rows.length === 0 ? (
+        <p className="text-[13px] text-(--color-text-50)">{emptyLabel}</p>
+      ) : (
+        rows.map((row) => (
+          <Card
+            key={`${row.date}|${row.opponent}`}
+            blueprint
+            className="flex flex-col gap-2 p-3.5"
+          >
+            <div>
+              <h3 className="font-(family-name:--font-heading) text-[15px] font-semibold">
+                {row.homeAway === "home"
+                  ? "vs. "
+                  : row.homeAway === "away"
+                    ? "at "
+                    : ""}
+                {row.opponent}
+              </h3>
+              <p className="text-[11.5px] text-(--color-text-50)">
+                {formatShortDate(row.date)} · {row.location}
+              </p>
+            </div>
+            <div className="flex flex-col gap-1.5 border-t border-(--color-divider) pt-2">
+              {roles.map((role, i) => {
+                const entries = row.cells[i];
+                return (
+                  <div
+                    key={role}
+                    className="flex items-start justify-between gap-3 text-[12.5px]"
+                  >
+                    <span className="shrink-0 font-medium text-(--color-text-55)">
+                      {role}
+                    </span>
+                    <span className="text-right">
+                      {entries.length === 0 ? (
+                        <span className="text-(--color-text-50)">—</span>
+                      ) : (
+                        entries.map((entry, j) => {
+                          const meta = shiftStatusMeta(entry.status);
+                          return (
+                            <span key={j} className="block">
+                              {entry.name}
+                              {entry.status !== "accepted" && (
+                                <span className="text-(--color-text-50)">
+                                  {" "}
+                                  ({meta.label})
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        ))
+      )}
     </div>
   );
 }
