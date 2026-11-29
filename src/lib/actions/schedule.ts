@@ -87,5 +87,6 @@ export async function importGamesAction(games: ParsedGame[]): Promise<{ error?: 
   revalidatePath("/schedule");
   revalidatePath("/today");
   revalidatePath("/schedule/games");
+  revalidatePath("/schedule/games/roster");
   return { created: games.length };
 }

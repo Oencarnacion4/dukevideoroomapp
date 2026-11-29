@@ -27,6 +27,8 @@ import type { DayOfWeek, SessionType } from "@/lib/types";
 function revalidateSchedule() {
   revalidatePath("/today");
   revalidatePath("/schedule");
+  revalidatePath("/schedule/games");
+  revalidatePath("/schedule/games/roster");
 }
 
 export async function acceptShiftAction(shiftId: string): Promise<void> {
