@@ -110,7 +110,10 @@ function parseHomeAway(raw: string): HomeAway | null {
  * comma would otherwise shear the state abbreviation off into the time
  * field and misparse the line.
  */
-export function parseGameSchedule(text: string): { games: ParsedGame[]; errors: ParseError[] } {
+export function parseGameSchedule(text: string): {
+  games: ParsedGame[];
+  errors: ParseError[];
+} {
   const games: ParsedGame[] = [];
   const errors: ParseError[] = [];
 
@@ -120,21 +123,34 @@ export function parseGameSchedule(text: string): { games: ParsedGame[]; errors: 
     if (!line) return;
 
     const commaIndexes: number[] = [];
-    for (let pos = line.indexOf(","); pos !== -1 && commaIndexes.length < 3; pos = line.indexOf(",", pos + 1)) {
+    for (
+      let pos = line.indexOf(",");
+      pos !== -1 && commaIndexes.length < 3;
+      pos = line.indexOf(",", pos + 1)
+    ) {
       commaIndexes.push(pos);
     }
     const [firstComma, secondComma, thirdComma] = commaIndexes;
 
     const dateRaw = firstComma === undefined ? line : line.slice(0, firstComma);
     const opponentRaw =
-      firstComma === undefined ? "" : line.slice(firstComma + 1, secondComma ?? line.length);
+      firstComma === undefined
+        ? ""
+        : line.slice(firstComma + 1, secondComma ?? line.length);
     const homeAwayRaw =
-      secondComma === undefined ? "" : line.slice(secondComma + 1, thirdComma ?? line.length);
-    const rest = thirdComma === undefined ? "" : line.slice(thirdComma + 1).trim();
+      secondComma === undefined
+        ? ""
+        : line.slice(secondComma + 1, thirdComma ?? line.length);
+    const rest =
+      thirdComma === undefined ? "" : line.slice(thirdComma + 1).trim();
 
     const date = parseDate(dateRaw.trim());
     if (!date) {
-      errors.push({ line: i + 1, text: line, reason: "Couldn't read the date — use M/D/YYYY or YYYY-MM-DD." });
+      errors.push({
+        line: i + 1,
+        text: line,
+        reason: "Couldn't read the date — use M/D/YYYY or YYYY-MM-DD.",
+      });
       return;
     }
 
@@ -146,7 +162,11 @@ export function parseGameSchedule(text: string): { games: ParsedGame[]; errors: 
 
     const homeAway = parseHomeAway(homeAwayRaw.trim());
     if (!homeAway) {
-      errors.push({ line: i + 1, text: line, reason: "Third field needs to be home, away, or neutral." });
+      errors.push({
+        line: i + 1,
+        text: line,
+        reason: "Third field needs to be home, away, or neutral.",
+      });
       return;
     }
 
@@ -166,16 +186,28 @@ export function parseGameSchedule(text: string): { games: ParsedGame[]; errors: 
       venueRaw = "";
     }
 
-    const venue = venueRaw || (homeAway === "home" ? "Cameron Indoor Stadium" : "TBD");
+    const venue =
+      venueRaw || (homeAway === "home" ? "Cameron Indoor Stadium" : "TBD");
 
     const timeIsPlaceholder = !timeRaw;
     const startLabel = timeIsPlaceholder ? DEFAULT_GAME_TIME : timeRaw;
     if (toMinutes(startLabel) == null) {
-      errors.push({ line: i + 1, text: line, reason: `Couldn't read the time "${timeRaw}" — use "7:00 PM" style.` });
+      errors.push({
+        line: i + 1,
+        text: line,
+        reason: `Couldn't read the time "${timeRaw}" — use "7:00 PM" style.`,
+      });
       return;
     }
 
-    games.push({ date, opponent, homeAway, venue, startLabel, timeIsPlaceholder });
+    games.push({
+      date,
+      opponent,
+      homeAway,
+      venue,
+      startLabel,
+      timeIsPlaceholder,
+    });
   });
 
   return { games, errors };
@@ -197,7 +229,12 @@ export function distinctGames(
     if (!s.opponent) continue;
     const key = `${s.date}|${s.opponent}`;
     if (!map.has(key)) {
-      map.set(key, { date: s.date, opponent: s.opponent, home_away: s.home_away, location: s.location });
+      map.set(key, {
+        date: s.date,
+        opponent: s.opponent,
+        home_away: s.home_away,
+        location: s.location,
+      });
     }
   }
   return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
@@ -214,19 +251,22 @@ export interface GameStat {
 /** Per-person claimed/worked counts across every game shift (any role) in the season. */
 export function computeGameStats(
   gameShifts: Pick<Shift, "id" | "status" | "assignee_id">[],
-  timeEntries: Pick<TimeEntry, "profile_id" | "status" | "shift_id">[],
+  timeEntries: Pick<TimeEntry, "profile_id" | "status" | "shift_id">[] = [],
 ): Record<string, GameStat> {
   const stats: Record<string, GameStat> = {};
-  const get = (id: string) => (stats[id] ??= { profileId: id, claimed: 0, worked: 0 });
+  const get = (id: string) =>
+    (stats[id] ??= { profileId: id, claimed: 0, worked: 0 });
 
   for (const s of gameShifts) {
-    if (s.status === "accepted" && s.assignee_id) get(s.assignee_id).claimed += 1;
+    if (s.status === "accepted" && s.assignee_id)
+      get(s.assignee_id).claimed += 1;
   }
 
   const gameShiftIds = new Set(gameShifts.map((s) => s.id));
   const counted = new Set<string>();
   for (const e of timeEntries) {
-    if (e.status !== "approved" || !e.shift_id || !gameShiftIds.has(e.shift_id)) continue;
+    if (e.status !== "approved" || !e.shift_id || !gameShiftIds.has(e.shift_id))
+      continue;
     const key = `${e.profile_id}:${e.shift_id}`;
     if (counted.has(key)) continue;
     counted.add(key);

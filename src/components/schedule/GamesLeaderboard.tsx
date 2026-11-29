@@ -15,12 +15,16 @@ interface GamesLeaderboardProps {
  * whole crew inline — a season-long stat doesn't need to compete with this
  * week's shifts for space every time the schedule opens.
  */
-export function GamesLeaderboard({ crew, stats, currentProfileId }: GamesLeaderboardProps) {
+export function GamesLeaderboard({
+  crew,
+  stats,
+  currentProfileId,
+}: GamesLeaderboardProps) {
   const eligible = crew.filter((c) => worksShifts(c.role));
-  const hasAnyGames = eligible.some((c) => (stats[c.id]?.claimed ?? 0) > 0 || (stats[c.id]?.worked ?? 0) > 0);
+  const hasAnyGames = eligible.some((c) => (stats[c.id]?.claimed ?? 0) > 0);
   if (!hasAnyGames) return null;
 
-  const mine = stats[currentProfileId];
+  const mine = stats[currentProfileId]?.claimed ?? 0;
 
   return (
     <Link
@@ -29,7 +33,7 @@ export function GamesLeaderboard({ crew, stats, currentProfileId }: GamesLeaderb
     >
       <span className="font-medium">Games this season</span>
       <span className="flex items-center gap-1 text-(--color-text-50)">
-        You: {mine?.claimed ?? 0} claimed · {mine?.worked ?? 0} worked
+        You: {mine} game{mine === 1 ? "" : "s"} assigned
         <ChevronRight size={14} strokeWidth={1.5} />
       </span>
     </Link>

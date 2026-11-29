@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAllProfiles, getCurrentProfile } from "@/lib/data/profiles";
 import { listGameShifts } from "@/lib/data/shifts";
-import { listAllTimeEntries } from "@/lib/data/time-entries";
 import { computeGameStats } from "@/lib/domain/games";
 import { worksShifts } from "@/lib/domain/roles";
 import { initialsFor } from "@/lib/domain/shift-view";
@@ -15,12 +14,11 @@ export default async function GamesStatsPage() {
   const profile = await getCurrentProfile(supabase);
   if (!profile) redirect("/sign-in");
 
-  const [crew, gameShifts, timeEntries] = await Promise.all([
+  const [crew, gameShifts] = await Promise.all([
     getAllProfiles(supabase),
     listGameShifts(supabase),
-    listAllTimeEntries(supabase),
   ]);
-  const stats = computeGameStats(gameShifts, timeEntries);
+  const stats = computeGameStats(gameShifts);
 
   const rows = crew
     .filter((c) => worksShifts(c.role))
@@ -28,9 +26,10 @@ export default async function GamesStatsPage() {
       id: c.id,
       full_name: c.full_name,
       claimed: stats[c.id]?.claimed ?? 0,
-      worked: stats[c.id]?.worked ?? 0,
     }))
-    .sort((a, b) => b.claimed - a.claimed || a.full_name.localeCompare(b.full_name));
+    .sort(
+      (a, b) => b.claimed - a.claimed || a.full_name.localeCompare(b.full_name),
+    );
 
   const isAdmin = profile.role === "lead" || profile.role === "staff";
 
@@ -39,7 +38,7 @@ export default async function GamesStatsPage() {
       <OverlayHeader eyebrow="Schedule" title="Games this season" />
       <div className="flex flex-1 flex-col gap-3 p-4 pb-24">
         <p className="text-[13px] text-(--color-text-62)">
-          Claimed is who signed up for a role. Worked is verified by an actual clock-in for that game.
+          How many games each person has signed up for this season.
         </p>
 
         <div className="flex flex-col">
@@ -59,17 +58,22 @@ export default async function GamesStatsPage() {
                 {r.id === profile.id && " (you)"}
               </span>
               <span className="text-[12.5px] text-(--color-text-50)">
-                {r.claimed} claimed · {r.worked} worked
+                {r.claimed} game{r.claimed === 1 ? "" : "s"} assigned
               </span>
             </div>
           ))}
           {rows.length === 0 && (
-            <p className="py-6 text-center text-[13px] text-(--color-text-50)">No games on the schedule yet.</p>
+            <p className="py-6 text-center text-[13px] text-(--color-text-50)">
+              No games on the schedule yet.
+            </p>
           )}
         </div>
 
         {isAdmin && (
-          <Link href="/schedule/games/new" className="text-center text-[13px] font-medium text-(--color-accent-700)">
+          <Link
+            href="/schedule/games/new"
+            className="text-center text-[13px] font-medium text-(--color-accent-700)"
+          >
             Import season games
           </Link>
         )}

@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getAllProfiles, getCurrentProfile } from "@/lib/data/profiles";
 import { listShifts, listGameShifts } from "@/lib/data/shifts";
 import { listAllAvailability } from "@/lib/data/availability";
-import { listAllTimeEntries } from "@/lib/data/time-entries";
 import { getWeekStart } from "@/lib/domain/time";
 import { initialsFor } from "@/lib/domain/shift-view";
 import { computeGameStats } from "@/lib/domain/games";
@@ -18,61 +17,78 @@ import { RemoveCrewButton } from "@/components/crew/RemoveCrewButton";
 export default async function CrewPage() {
   const supabase = await createClient();
   const profile = await getCurrentProfile(supabase);
-  if (!profile || (profile.role !== "lead" && profile.role !== "staff")) redirect("/today");
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    redirect("/today");
 
   const weekStart = getWeekStart();
-  const [crew, shifts, availability, gameShifts, timeEntries] = await Promise.all([
+  const [crew, shifts, availability, gameShifts] = await Promise.all([
     getAllProfiles(supabase),
     listShifts(supabase, weekStart),
     listAllAvailability(supabase),
     listGameShifts(supabase),
-    listAllTimeEntries(supabase),
   ]);
-  const gameStats = computeGameStats(gameShifts, timeEntries);
+  const gameStats = computeGameStats(gameShifts);
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-(--color-bg)">
       <OverlayHeader eyebrow="Roster" title="The crew" variant="close" />
       <div className="flex flex-1 flex-col gap-4 p-4 pb-24">
         <p className="text-[13px] text-(--color-text-62)">
-          Add names now, no email needed. When someone signs up with that name, their account attaches to
-          this roster entry — shifts, hours and classes already waiting.
+          Add names now, no email needed. When someone signs up with that name,
+          their account attaches to this roster entry — shifts, hours and
+          classes already waiting.
         </p>
         <div className="flex gap-2">
           {profile.role !== "staff" && (
-            <Link href={`/crew/${profile.id}/classes`} className={buttonClasses("secondary", true, "text-[13px]")}>
+            <Link
+              href={`/crew/${profile.id}/classes`}
+              className={buttonClasses("secondary", true, "text-[13px]")}
+            >
               My class schedule
             </Link>
           )}
-          <Link href="/crew/calendar" className={buttonClasses("secondary", true, "text-[13px]")}>
+          <Link
+            href="/crew/calendar"
+            className={buttonClasses("secondary", true, "text-[13px]")}
+          >
             Who&apos;s busy &amp; coming in
           </Link>
         </div>
 
         <div className="flex flex-col">
           {crew.map((c) => {
-            const shiftCount = shifts.filter((s) => s.assignee_id === c.id).length;
-            const blockCount = availability.filter((a) => a.profile_id === c.id).length;
+            const shiftCount = shifts.filter(
+              (s) => s.assignee_id === c.id,
+            ).length;
+            const blockCount = availability.filter(
+              (a) => a.profile_id === c.id,
+            ).length;
             const stat = gameStats[c.id];
             return (
               <div
                 key={c.id}
                 className="flex items-center gap-3 border-b border-(--color-divider) py-3 last:border-b-0"
               >
-                <Link href={`/crew/${c.id}/classes`} className="flex flex-1 items-center gap-3">
+                <Link
+                  href={`/crew/${c.id}/classes`}
+                  className="flex flex-1 items-center gap-3"
+                >
                   <span className="flex h-7 w-7 items-center justify-center bg-(--color-accent-100) font-(family-name:--font-heading) text-[11px] text-(--color-accent-800)">
                     {initialsFor(c.full_name)}
                   </span>
                   <div className="flex-1">
                     <p className="text-[14px] font-medium">{c.full_name}</p>
-                    <p className="text-[12px] text-(--color-text-50)">{c.email ?? "no email yet"}</p>
+                    <p className="text-[12px] text-(--color-text-50)">
+                      {c.email ?? "no email yet"}
+                    </p>
                     <p className="text-[11px] text-(--color-text-50)">
-                      {shiftCount} shift{shiftCount === 1 ? "" : "s"} this week · {blockCount} block
+                      {shiftCount} shift{shiftCount === 1 ? "" : "s"} this week
+                      · {blockCount} block
                       {blockCount === 1 ? "" : "s"} on file
                     </p>
                     {worksShifts(c.role) && (
                       <p className="text-[11px] text-(--color-text-50)">
-                        Games: {stat?.claimed ?? 0} claimed · {stat?.worked ?? 0} worked
+                        Games: {stat?.claimed ?? 0} assigned
                       </p>
                     )}
                   </div>
@@ -81,7 +97,9 @@ export default async function CrewPage() {
                   <Tag variant={c.auth_user_id ? "accent" : "outline"}>
                     {c.auth_user_id ? "Registered" : "Invite pending"}
                   </Tag>
-                  {c.id !== profile.id && <RemoveCrewButton profileId={c.id} fullName={c.full_name} />}
+                  {c.id !== profile.id && (
+                    <RemoveCrewButton profileId={c.id} fullName={c.full_name} />
+                  )}
                 </div>
               </div>
             );
