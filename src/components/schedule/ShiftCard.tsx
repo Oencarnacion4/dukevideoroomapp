@@ -32,13 +32,20 @@ export function ShiftCard({
   availability,
 }: ShiftCardProps) {
   const first = shifts[0];
+  // A row added via "Add cover" may not carry opponent/home_away itself — prefer
+  // whichever row in the group actually has it, rather than trusting shifts[0].
+  const gameInfo = shifts.find((s) => s.opponent) ?? first;
   const startLabel = pgTimeToLabel(first.start_time);
   const endLabel = first.end_time ? pgTimeToLabel(first.end_time) : null;
-  const assignedIds = shifts.map((s) => s.assignee_id).filter((id): id is string => !!id);
+  const assignedIds = shifts
+    .map((s) => s.assignee_id)
+    .filter((id): id is string => !!id);
   // An open_signup slot's "open" row stays around after people claim it, so
   // it can keep taking claims — show it last rather than wherever it lands
   // in fetch order.
-  const orderedShifts = [...shifts].sort((a, b) => Number(a.status === "open") - Number(b.status === "open"));
+  const orderedShifts = [...shifts].sort(
+    (a, b) => Number(a.status === "open") - Number(b.status === "open"),
+  );
 
   return (
     <Card blueprint className="flex gap-3 p-3.5">
@@ -46,24 +53,35 @@ export function ShiftCard({
         <span className="font-(family-name:--font-heading) text-[11px] font-medium uppercase text-(--color-accent-700)">
           {first.day_of_week}
         </span>
-        <span className="font-(family-name:--font-heading) text-[15px] font-semibold">{startLabel}</span>
-        <span className="text-[11px] text-(--color-text-50)">{spanLabel(startLabel, endLabel)}</span>
+        <span className="font-(family-name:--font-heading) text-[15px] font-semibold">
+          {startLabel}
+        </span>
+        <span className="text-[11px] text-(--color-text-50)">
+          {spanLabel(startLabel, endLabel)}
+        </span>
       </div>
 
       <div className="flex flex-1 flex-col gap-2.25">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="font-(family-name:--font-heading) text-[17px] font-semibold">{gameTitle(first)}</h3>
+            <h3 className="font-(family-name:--font-heading) text-[17px] font-semibold">
+              {gameTitle(gameInfo)}
+            </h3>
             <p className="text-[12.5px] text-(--color-text)/62">
               {first.session_type === "Game"
                 ? first.location
-                : [first.camera_role, first.location].filter(Boolean).join(" · ")}
+                : [first.camera_role, first.location]
+                    .filter(Boolean)
+                    .join(" · ")}
             </p>
           </div>
           {isAdmin && (
             <div className="flex shrink-0 flex-col items-end gap-1">
               <EditShiftGroupButton
-                shifts={shifts.map((s) => ({ id: s.id, assigneeId: s.assignee_id }))}
+                shifts={shifts.map((s) => ({
+                  id: s.id,
+                  assigneeId: s.assignee_id,
+                }))}
                 initialDay={first.day_of_week}
                 initialDate={first.date}
                 initialStart={startLabel}
@@ -75,7 +93,9 @@ export function ShiftCard({
                 <DeleteShiftGroupButton
                   shiftIds={shifts.map((s) => s.id)}
                   summary={`${first.session_type} · ${first.day_of_week} ${startLabel}`}
-                  names={shifts.map((s) => s.assignee?.full_name).filter((n): n is string => !!n)}
+                  names={shifts
+                    .map((s) => s.assignee?.full_name)
+                    .filter((n): n is string => !!n)}
                 />
               )}
             </div>
@@ -105,7 +125,9 @@ export function ShiftCard({
                   <span className="flex h-6 w-6 items-center justify-center bg-(--color-accent-100) font-(family-name:--font-heading) text-[11px] text-(--color-accent-800)">
                     {initialsFor(shift.assignee.full_name)}
                   </span>
-                  <span className="text-[13px]">{shift.assignee.full_name}</span>
+                  <span className="text-[13px]">
+                    {shift.assignee.full_name}
+                  </span>
                   <Tag variant={meta.variant}>{meta.label}</Tag>
                 </div>
               ) : (
@@ -119,7 +141,9 @@ export function ShiftCard({
                   <span className="mr-1.5 font-(family-name:--font-heading) text-[10px] font-medium uppercase text-(--color-accent-700)">
                     Note
                   </span>
-                  <span className="text-[12.5px] text-(--color-text)/78">{shift.note}</span>
+                  <span className="text-[12.5px] text-(--color-text)/78">
+                    {shift.note}
+                  </span>
                 </div>
               )}
 
@@ -156,6 +180,8 @@ export function ShiftCard({
             endLabel={endLabel}
             session={first.session_type}
             existingRoles={shifts.map((s) => s.camera_role)}
+            opponent={gameInfo.opponent}
+            homeAway={gameInfo.home_away}
             location={first.location}
             excludeIds={assignedIds}
             assignableCrew={assignableCrew}

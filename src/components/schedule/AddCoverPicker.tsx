@@ -5,10 +5,13 @@ import { addCoverAction } from "@/lib/actions/shifts";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
-import { crewWithAvailabilityHints, type CrewOption } from "@/lib/domain/crew-picker";
+import {
+  crewWithAvailabilityHints,
+  type CrewOption,
+} from "@/lib/domain/crew-picker";
 import { ASSIGNABLE_GAME_ROLES, GAME_ROLES } from "@/lib/domain/games";
 import type { AvailabilityBlock } from "@/lib/domain/conflicts";
-import type { DayOfWeek, SessionType } from "@/lib/types";
+import type { DayOfWeek, HomeAway, SessionType } from "@/lib/types";
 
 interface AddCoverPickerProps {
   day: DayOfWeek;
@@ -18,6 +21,9 @@ interface AddCoverPickerProps {
   session: SessionType;
   /** Every camera_role already on this slot — used to default a Game's role picker to whichever one's still open. */
   existingRoles: (string | null)[];
+  /** Game shifts only — carried onto the new row so it's still recognized as part of this game. */
+  opponent: string | null;
+  homeAway: HomeAway | null;
   location: string;
   excludeIds: string[];
   assignableCrew: CrewOption[];
@@ -31,13 +37,16 @@ export function AddCoverPicker({
   endLabel,
   session,
   existingRoles,
+  opponent,
+  homeAway,
   location,
   excludeIds,
   assignableCrew,
   availability,
 }: AddCoverPickerProps) {
   const isGame = session === "Game";
-  const openRole = GAME_ROLES.find((r) => !existingRoles.includes(r)) ?? GAME_ROLES[0];
+  const openRole =
+    GAME_ROLES.find((r) => !existingRoles.includes(r)) ?? GAME_ROLES[0];
   const [pending, startTransition] = useTransition();
   const [target, setTarget] = useState("");
   const [role, setRole] = useState<string>(openRole);
@@ -72,6 +81,8 @@ export function AddCoverPicker({
         location,
         note: null,
         assigneeId: target,
+        opponent,
+        homeAway,
       });
       show(
         isGame
@@ -96,7 +107,11 @@ export function AddCoverPicker({
         </Select>
       )}
       <div className="flex gap-2">
-        <Select value={target} onChange={(e) => setTarget(e.target.value)} className="flex-1">
+        <Select
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          className="flex-1"
+        >
           <option value="">Choose crew…</option>
           {candidates.map((c) => (
             <option key={c.id} value={c.id}>
@@ -109,7 +124,11 @@ export function AddCoverPicker({
             </option>
           ))}
         </Select>
-        <Button variant="secondary" disabled={!target || pending} onClick={addCover}>
+        <Button
+          variant="secondary"
+          disabled={!target || pending}
+          onClick={addCover}
+        >
           Add
         </Button>
       </div>

@@ -59,7 +59,11 @@ export async function claimShiftAction(
   if (!profile) throw new Error("Not signed in");
 
   if (!confirmed) {
-    const { data: target } = await supabase.from("shifts").select("session_type").eq("id", shiftId).maybeSingle();
+    const { data: target } = await supabase
+      .from("shifts")
+      .select("session_type")
+      .eq("id", shiftId)
+      .maybeSingle();
     if (target?.session_type === "Game") {
       const [gameShifts, timeEntries, crew] = await Promise.all([
         listGameShifts(supabase),
@@ -67,7 +71,9 @@ export async function claimShiftAction(
         getAllProfiles(supabase),
       ]);
       const stats = computeGameStats(gameShifts, timeEntries);
-      const eligibleIds = crew.filter((c) => worksShifts(c.role)).map((c) => c.id);
+      const eligibleIds = crew
+        .filter((c) => worksShifts(c.role))
+        .map((c) => c.id);
       const warningMessage = gameClaimWarning(stats, profile.id, eligibleIds);
       if (warningMessage) return { needsConfirm: true, warningMessage };
     }
@@ -86,8 +92,12 @@ export async function assignShiftAction(
 ): Promise<void> {
   const supabase = await createClient();
   const profile = await getCurrentProfile(supabase);
-  if (!profile || (profile.role !== "lead" && profile.role !== "staff")) throw new Error("Not allowed");
-  await respondToShift(supabase, shiftId, { status: "pending", assignee_id: assigneeId });
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    throw new Error("Not allowed");
+  await respondToShift(supabase, shiftId, {
+    status: "pending",
+    assignee_id: assigneeId,
+  });
   await notify(supabase, assigneeId, title, body);
   revalidateSchedule();
 }
@@ -102,10 +112,14 @@ export async function addCoverAction(input: {
   location: string;
   note: string | null;
   assigneeId: string;
+  /** Game shifts only — without these, the new row doesn't carry the same game identity as its siblings. */
+  opponent?: string | null;
+  homeAway?: "home" | "away" | "neutral" | null;
 }): Promise<void> {
   const supabase = await createClient();
   const profile = await getCurrentProfile(supabase);
-  if (!profile || (profile.role !== "lead" && profile.role !== "staff")) throw new Error("Not allowed");
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    throw new Error("Not allowed");
 
   await createShift(supabase, {
     day_of_week: input.day,
@@ -118,6 +132,8 @@ export async function addCoverAction(input: {
     assignee_id: input.assigneeId,
     note: input.note,
     created_by: profile.id,
+    opponent: input.opponent,
+    home_away: input.homeAway,
   });
 
   await notify(
@@ -138,7 +154,11 @@ export async function proposeSwapAction(
   const profile = await getCurrentProfile(supabase);
   if (!profile) throw new Error("Not signed in");
 
-  await createSwapRequest(supabase, { shift_id: shiftId, from_profile: profile.id, to_profile: toProfileId });
+  await createSwapRequest(supabase, {
+    shift_id: shiftId,
+    from_profile: profile.id,
+    to_profile: toProfileId,
+  });
   await notify(
     supabase,
     toProfileId,
@@ -155,7 +175,9 @@ export async function deleteShiftAction(shiftId: string): Promise<void> {
 }
 
 /** Deletes every shift row in a group at once — e.g. when the whole slot was posted at the wrong time. */
-export async function deleteShiftGroupAction(shiftIds: string[]): Promise<void> {
+export async function deleteShiftGroupAction(
+  shiftIds: string[],
+): Promise<void> {
   const supabase = await createClient();
   for (const id of shiftIds) {
     await deleteShift(supabase, id);
@@ -163,17 +185,24 @@ export async function deleteShiftGroupAction(shiftIds: string[]): Promise<void> 
   revalidateSchedule();
 }
 
-export async function saveShiftNoteAction(shiftId: string, note: string): Promise<void> {
+export async function saveShiftNoteAction(
+  shiftId: string,
+  note: string,
+): Promise<void> {
   const supabase = await createClient();
   await setShiftNote(supabase, shiftId, note.trim() || null);
   revalidateSchedule();
 }
 
 /** Admin-only fix for one row's camera role — see updateShiftCameraRole. */
-export async function updateShiftRoleAction(shiftId: string, cameraRole: string): Promise<{ error?: string }> {
+export async function updateShiftRoleAction(
+  shiftId: string,
+  cameraRole: string,
+): Promise<{ error?: string }> {
   const supabase = await createClient();
   const profile = await getCurrentProfile(supabase);
-  if (!profile || (profile.role !== "lead" && profile.role !== "staff")) return { error: "Not allowed." };
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    return { error: "Not allowed." };
   await updateShiftCameraRole(supabase, shiftId, cameraRole);
   revalidateSchedule();
   return {};
@@ -202,7 +231,8 @@ export async function updateShiftGroupAction(
 ): Promise<{ error?: string }> {
   const supabase = await createClient();
   const profile = await getCurrentProfile(supabase);
-  if (!profile || (profile.role !== "lead" && profile.role !== "staff")) return { error: "Not allowed." };
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    return { error: "Not allowed." };
 
   const patch = {
     day_of_week: input.day,
@@ -254,7 +284,9 @@ export async function proposeShiftAction(input: {
   });
 
   const allProfiles = await getAllProfiles(supabase);
-  const admins = allProfiles.filter((p) => p.id !== profile.id && (p.role === "lead" || p.role === "staff"));
+  const admins = allProfiles.filter(
+    (p) => p.id !== profile.id && (p.role === "lead" || p.role === "staff"),
+  );
   for (const admin of admins) {
     await notify(
       supabase,
@@ -267,27 +299,39 @@ export async function proposeShiftAction(input: {
   redirect(`/schedule?week=${input.weekStart}`);
 }
 
-export async function approveProposedShiftAction(shiftId: string, assigneeId: string, shiftSummary: string): Promise<void> {
+export async function approveProposedShiftAction(
+  shiftId: string,
+  assigneeId: string,
+  shiftSummary: string,
+): Promise<void> {
   const supabase = await createClient();
   const profile = await getCurrentProfile(supabase);
-  if (!profile || (profile.role !== "lead" && profile.role !== "staff")) throw new Error("Not allowed");
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    throw new Error("Not allowed");
 
   await respondToShift(supabase, shiftId, { status: "accepted" });
   await notify(supabase, assigneeId, "Extra time approved", shiftSummary);
   revalidateSchedule();
 }
 
-export async function declineProposedShiftAction(shiftId: string, assigneeId: string, shiftSummary: string): Promise<void> {
+export async function declineProposedShiftAction(
+  shiftId: string,
+  assigneeId: string,
+  shiftSummary: string,
+): Promise<void> {
   const supabase = await createClient();
   const profile = await getCurrentProfile(supabase);
-  if (!profile || (profile.role !== "lead" && profile.role !== "staff")) throw new Error("Not allowed");
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    throw new Error("Not allowed");
 
   await respondToShift(supabase, shiftId, { status: "declined" });
   await notify(supabase, assigneeId, "Extra time declined", shiftSummary);
   revalidateSchedule();
 }
 
-export async function withdrawProposedShiftAction(shiftId: string): Promise<void> {
+export async function withdrawProposedShiftAction(
+  shiftId: string,
+): Promise<void> {
   const supabase = await createClient();
   await deleteShift(supabase, shiftId);
   revalidateSchedule();
