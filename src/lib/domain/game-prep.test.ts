@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   GAME_PREP_ITEMS,
+  buildFolderScheduleRows,
   folderHandoffDueDate,
   gamePrepItemsFor,
   gamePrepItemsForGame,
@@ -12,6 +13,7 @@ import {
   type OpponentGame,
   type PreviousGameInfo,
 } from "./game-prep";
+import type { GameSummary } from "./games";
 
 const personnel = GAME_PREP_ITEMS.find((i) => i.key === "personnel_extendeds")!;
 const recentClips = GAME_PREP_ITEMS.find((i) => i.key === "recent_clips")!;
@@ -250,5 +252,69 @@ describe("selectClipsNeedsRecheck", () => {
 
   it("is false when the item isn't done yet", () => {
     expect(selectClipsNeedsRecheck(games, "2026-12-01", null)).toBe(false);
+  });
+});
+
+describe("buildFolderScheduleRows", () => {
+  const games: GameSummary[] = [
+    {
+      date: "2026-11-28",
+      opponent: "Wofford",
+      home_away: "home",
+      location: "Cameron",
+      start_time: "19:00:00",
+    },
+    {
+      date: "2026-12-05",
+      opponent: "Coastal Carolina",
+      home_away: "away",
+      location: "Conway",
+      start_time: "19:00:00",
+    },
+  ];
+
+  it("interleaves each game with its own required due dates, chronologically", () => {
+    const rows = buildFolderScheduleRows(games, {}, new Set(), "2026-11-20");
+    for (let i = 0; i < rows.length - 1; i++) {
+      expect(rows[i].date <= rows[i + 1].date).toBe(true);
+    }
+    const woffordGame = rows.find(
+      (r) => r.kind === "game" && r.opponent === "Wofford",
+    )!;
+    const coastalGame = rows.find(
+      (r) => r.kind === "game" && r.opponent === "Coastal Carolina",
+    )!;
+    expect(woffordGame.date).toBe("2026-11-28");
+    expect(coastalGame.date).toBe("2026-12-05");
+    // Three rows land on Wofford's game day (its own row, plus two of
+    // Coastal's due dates) — the game itself sorts first among the tie.
+    const tiedOnGameDay = rows.filter((r) => r.date === "2026-11-28");
+    expect(tiedOnGameDay.length).toBeGreaterThan(1);
+    expect(tiedOnGameDay[0]).toBe(woffordGame);
+  });
+
+  it("drops games before today but keeps their deadlines out of the list too", () => {
+    const rows = buildFolderScheduleRows(games, {}, new Set(), "2026-12-01");
+    expect(rows.every((r) => r.opponent === "Coastal Carolina")).toBe(true);
+  });
+
+  it("times the away game's Folder handoff off the previous (home) game's own date", () => {
+    const rows = buildFolderScheduleRows(games, {}, new Set(), "2026-11-20");
+    const handoff = rows.find((r) => r.itemKey === "folder_handoff")!;
+    expect(handoff.date).toBe("2026-11-28");
+    expect(handoff.description).toContain("at Coastal Carolina");
+  });
+
+  it("marks a row done when its key is in doneKeys", () => {
+    const doneKeys = new Set(["2026-12-05|Coastal Carolina|ato_bob_sob"]);
+    const rows = buildFolderScheduleRows(games, {}, doneKeys, "2026-11-20");
+    const atoRow = rows.find(
+      (r) => r.itemKey === "ato_bob_sob" && r.opponent === "Coastal Carolina",
+    )!;
+    expect(atoRow.done).toBe(true);
+    const otherRow = rows.find(
+      (r) => r.itemKey === "blue_ribbon" && r.opponent === "Coastal Carolina",
+    )!;
+    expect(otherRow.done).toBe(false);
   });
 });

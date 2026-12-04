@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import {
   assignScoutAction,
@@ -127,6 +128,12 @@ export function GamePrepView({
           Scouting checklist for each opponent — who&apos;s on it, and
           what&apos;s due when.
         </p>
+        <Link
+          href="/game-prep/schedule"
+          className="text-[12.5px] font-medium text-(--color-accent-700)"
+        >
+          Full chronological schedule →
+        </Link>
       </div>
 
       {isAdmin && <ImportScheduleForm />}

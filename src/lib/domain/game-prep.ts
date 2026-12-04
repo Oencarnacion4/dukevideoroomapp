@@ -1,5 +1,5 @@
 import type { HomeAway } from "@/lib/types";
-import { isPower5Opponent } from "./games";
+import { gameTitle, isPower5Opponent, type GameSummary } from "./games";
 import { addDays, daysBetween } from "./time";
 
 export type GamePrepItemKey =
@@ -227,4 +227,72 @@ export function gamePrepSummary(
       prepItemStatus(item, false, gameDate, today) === "overdue",
   );
   return { doneCount, totalRequired: required.length, hasOverdue };
+}
+
+/** One line of the chronological folder schedule — either a Duke game or a checklist item's due date. */
+export interface ScheduleRow {
+  date: string;
+  time: string | null;
+  description: string;
+  kind: "game" | "deadline";
+  opponent: string;
+  itemKey?: GamePrepItemKey;
+  done?: boolean;
+}
+
+/**
+ * Flattens every upcoming game plus every one of its required checklist due
+ * dates into a single chronological list — the same shape as the printed
+ * "DUKE BASKETBALL FOLDER MASTER SCHEDULE" doc (Date | Description | Time),
+ * instead of the app's per-opponent cards.
+ */
+export function buildFolderScheduleRows(
+  games: GameSummary[],
+  opponentGamesByOpponent: Record<string, OpponentGame[]>,
+  doneKeys: Set<string>,
+  today: string,
+): ScheduleRow[] {
+  const rows: ScheduleRow[] = [];
+  const titleFor = (game: GameSummary) =>
+    gameTitle({ ...game, session_type: "Game" });
+
+  games.forEach((game, idx) => {
+    if (game.date < today) return;
+    const previous = idx > 0 ? games[idx - 1] : null;
+    rows.push({
+      date: game.date,
+      time: game.start_time,
+      description: titleFor(game),
+      kind: "game",
+      opponent: game.opponent,
+    });
+
+    const items = gamePrepItemsForGame(
+      game.opponent,
+      game.date,
+      opponentGamesByOpponent[game.opponent] ?? [],
+      previous ? { date: previous.date, homeAway: previous.home_away } : null,
+    );
+    for (const item of items) {
+      if (!item.required) continue;
+      const due = prepItemDueDate(item, game.date);
+      if (!due) continue;
+      rows.push({
+        date: due,
+        time: null,
+        description: `${item.label} due — ${titleFor(game)}`,
+        kind: "deadline",
+        opponent: game.opponent,
+        itemKey: item.key,
+        done: doneKeys.has(`${game.date}|${game.opponent}|${item.key}`),
+      });
+    }
+  });
+
+  return rows.sort((a, b) => {
+    const byDate = a.date.localeCompare(b.date);
+    if (byDate !== 0) return byDate;
+    if (a.kind === b.kind) return 0;
+    return a.kind === "game" ? -1 : 1;
+  });
 }
