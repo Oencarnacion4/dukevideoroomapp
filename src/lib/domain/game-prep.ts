@@ -1,7 +1,9 @@
+import type { HomeAway } from "@/lib/types";
 import { isPower5Opponent } from "./games";
 import { addDays, daysBetween } from "./time";
 
 export type GamePrepItemKey =
+  | "folder_handoff"
   | "personnel_extendeds"
   | "select_clips"
   | "ato_bob_sob"
@@ -53,8 +55,36 @@ export function selectClipsNeedsRecheck(
   return games.some((g) => g.date < gameDate && g.date > doneDate);
 }
 
+/** Duke's own previous game — what Folder handoff's deadline is timed off of, not this game's opponent. */
+export interface PreviousGameInfo {
+  date: string;
+  homeAway: HomeAway | null;
+}
+
+/**
+ * Folder handoff has nothing to do with this game's opponent — it's due by
+ * the PREVIOUS Duke game's shootaround if that one's at home, or the day
+ * before it if we're traveling for it. Null (no deadline yet) when we don't
+ * know the previous game — only possible for the very first tracked game.
+ */
+export function folderHandoffDueDate(
+  previousGame: PreviousGameInfo | null,
+): string | null {
+  if (!previousGame) return null;
+  return previousGame.homeAway === "home"
+    ? previousGame.date
+    : addDays(previousGame.date, -1);
+}
+
 /** The fixed scouting checklist, ported from the "OPPONENT SCOUTING UPDATE" memo. */
 export const GAME_PREP_ITEMS: GamePrepItemDef[] = [
+  {
+    key: "folder_handoff",
+    label: "Folder ready for handoff",
+    hint: "Ready by the previous game's shootaround if we're home, or before we leave for the previous game's trip if we're away.",
+    dueDaysBefore: null,
+    required: true,
+  },
   {
     key: "personnel_extendeds",
     label: "Personnel Extendeds",
@@ -107,28 +137,42 @@ export function gamePrepItemsFor(opponent: string): GamePrepItemDef[] {
 }
 
 /**
- * Same as gamePrepItemsFor, but when we know the opponent's own schedule,
- * Select clips is re-pointed at their actual last game before our tip
- * instead of the fixed "4 days before" guess — that's the game the clips
- * are supposed to be cut from.
+ * Same as gamePrepItemsFor, but recomputes deadlines from real schedule
+ * data when we have it: Select clips follows the opponent's actual last
+ * game before our tip instead of the fixed "4 days before" guess, and
+ * Folder handoff follows Duke's own previous game instead of having no
+ * deadline at all.
  */
 export function gamePrepItemsForGame(
   opponent: string,
   gameDate: string,
   opponentGames: OpponentGame[],
+  previousGame: PreviousGameInfo | null = null,
 ): GamePrepItemDef[] {
   const items = gamePrepItemsFor(opponent);
   const last = lastOpponentGameBefore(opponentGames, gameDate);
-  if (!last) return items;
-  return items.map((item) =>
-    item.key === "select_clips"
-      ? {
-          ...item,
-          dueDaysBefore: daysBetween(last.date, gameDate),
-          dueNote: `Due the night of their ${last.label}`,
-        }
-      : item,
-  );
+  const handoffDue = folderHandoffDueDate(previousGame);
+
+  return items.map((item) => {
+    if (item.key === "select_clips" && last) {
+      return {
+        ...item,
+        dueDaysBefore: daysBetween(last.date, gameDate),
+        dueNote: `Due the night of their ${last.label}`,
+      };
+    }
+    if (item.key === "folder_handoff" && handoffDue) {
+      return {
+        ...item,
+        dueDaysBefore: daysBetween(handoffDue, gameDate),
+        dueNote:
+          previousGame?.homeAway === "home"
+            ? "Ready by their shootaround before our previous game"
+            : "Ready before we leave for our previous game's trip",
+      };
+    }
+    return item;
+  });
 }
 
 export type PrepItemStatus =

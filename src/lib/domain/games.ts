@@ -225,11 +225,16 @@ export interface GameSummary {
   opponent: string;
   home_away: HomeAway | null;
   location: string;
+  /** Postgres "HH:MM:SS" tip time — used to compute when the folder needs to be ready for handoff before this game. */
+  start_time: string | null;
 }
 
 /** One row per distinct (date, opponent) — each game has 3 role shift rows sharing those. */
 export function distinctGames(
-  shifts: Pick<Shift, "date" | "opponent" | "home_away" | "location">[],
+  shifts: Pick<
+    Shift,
+    "date" | "opponent" | "home_away" | "location" | "start_time"
+  >[],
 ): GameSummary[] {
   const map = new Map<string, GameSummary>();
   for (const s of shifts) {
@@ -241,6 +246,7 @@ export function distinctGames(
         opponent: s.opponent,
         home_away: s.home_away,
         location: s.location,
+        start_time: s.start_time,
       });
     }
   }

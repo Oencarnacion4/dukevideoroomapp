@@ -265,24 +265,28 @@ describe("distinctGames", () => {
         opponent: "Army",
         home_away: "home" as const,
         location: "Cameron Indoor Stadium",
+        start_time: "19:00:00",
       },
       {
         date: "2026-12-01",
         opponent: "Army",
         home_away: "home" as const,
         location: "Cameron Indoor Stadium",
+        start_time: "19:00:00",
       },
       {
         date: "2026-12-01",
         opponent: "Army",
         home_away: "home" as const,
         location: "Cameron Indoor Stadium",
+        start_time: "19:00:00",
       },
       {
         date: "2026-11-02",
         opponent: "Navy",
         home_away: "away" as const,
         location: "Annapolis, MD",
+        start_time: "18:00:00",
       },
     ];
     expect(distinctGames(shifts)).toEqual([
@@ -291,12 +295,14 @@ describe("distinctGames", () => {
         opponent: "Navy",
         home_away: "away",
         location: "Annapolis, MD",
+        start_time: "18:00:00",
       },
       {
         date: "2026-12-01",
         opponent: "Army",
         home_away: "home",
         location: "Cameron Indoor Stadium",
+        start_time: "19:00:00",
       },
     ]);
   });
@@ -308,6 +314,7 @@ describe("distinctGames", () => {
         opponent: null,
         home_away: null,
         location: "Practice court",
+        start_time: "15:00:00",
       },
     ];
     expect(distinctGames(shifts)).toEqual([]);

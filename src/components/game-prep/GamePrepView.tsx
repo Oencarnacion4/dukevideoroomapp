@@ -19,6 +19,7 @@ import {
   selectClipsNeedsRecheck,
   type GamePrepItemKey,
   type OpponentGame,
+  type PreviousGameInfo,
 } from "@/lib/domain/game-prep";
 import { gameTitle, type GameSummary } from "@/lib/domain/games";
 import { addDays, formatShortDate } from "@/lib/domain/time";
@@ -145,10 +146,19 @@ export function GamePrepView({
           const theirGames = opponentGames.filter(
             (g) => g.opponent === game.opponent,
           );
+          // games is sorted by date — look at the FULL list (not just upcoming) so
+          // "previous" is Duke's actual last game, even if it's already in the past.
+          const gameIdx = games.findIndex(
+            (g) => g.date === game.date && g.opponent === game.opponent,
+          );
+          const previous = gameIdx > 0 ? games[gameIdx - 1] : null;
           const items = gamePrepItemsForGame(
             game.opponent,
             game.date,
             theirGames.map(toOpponentGame),
+            previous
+              ? { date: previous.date, homeAway: previous.home_away }
+              : null,
           );
           const summary = gamePrepSummary(doneByKey, game.date, today, items);
           // Open by default for anything close or already behind — everything further out stays tucked away.
@@ -163,6 +173,11 @@ export function GamePrepView({
                   s.game_date === game.date && s.opponent === game.opponent,
               )}
               opponentGames={theirGames}
+              previousGame={
+                previous
+                  ? { date: previous.date, homeAway: previous.home_away }
+                  : null
+              }
               espnId={
                 opponentEspnIds.find((e) => e.opponent === game.opponent)
                   ?.espn_team_id ?? null
@@ -189,6 +204,7 @@ interface GameCardProps {
   prepItems: GamePrepItemRow[];
   scouts: GameScoutWithProfile[];
   opponentGames: OpponentGameRow[];
+  previousGame: PreviousGameInfo | null;
   espnId: string | null;
   assignableCrew: CrewOption[];
   isAdmin: boolean;
@@ -201,6 +217,7 @@ function GameCard({
   prepItems,
   scouts,
   opponentGames,
+  previousGame,
   espnId,
   assignableCrew,
   isAdmin,
@@ -226,7 +243,12 @@ function GameCard({
   }
 
   const theirGames = opponentGames.map(toOpponentGame);
-  const items = gamePrepItemsForGame(game.opponent, game.date, theirGames);
+  const items = gamePrepItemsForGame(
+    game.opponent,
+    game.date,
+    theirGames,
+    previousGame,
+  );
   const summary = gamePrepSummary(doneByKey, game.date, today, items);
   const scoutCandidates = assignableCrew.filter(
     (c) => !scouts.some((s) => s.profile_id === c.id),

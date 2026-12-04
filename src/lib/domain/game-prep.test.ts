@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   GAME_PREP_ITEMS,
+  folderHandoffDueDate,
   gamePrepItemsFor,
   gamePrepItemsForGame,
   gamePrepSummary,
@@ -9,6 +10,7 @@ import {
   prepItemStatus,
   selectClipsNeedsRecheck,
   type OpponentGame,
+  type PreviousGameInfo,
 } from "./game-prep";
 
 const personnel = GAME_PREP_ITEMS.find((i) => i.key === "personnel_extendeds")!;
@@ -63,7 +65,7 @@ describe("gamePrepSummary", () => {
       "2026-12-01",
       "2026-11-20",
     );
-    expect(summary.totalRequired).toBe(4);
+    expect(summary.totalRequired).toBe(5);
     expect(summary.doneCount).toBe(1);
   });
 
@@ -80,6 +82,7 @@ describe("gamePrepSummary", () => {
   it("has no overdue when everything required is done", () => {
     const summary = gamePrepSummary(
       {
+        folder_handoff: true,
         personnel_extendeds: true,
         select_clips: true,
         ato_bob_sob: true,
@@ -88,7 +91,7 @@ describe("gamePrepSummary", () => {
       "2026-12-01",
       "2026-12-01",
     );
-    expect(summary.doneCount).toBe(4);
+    expect(summary.doneCount).toBe(5);
     expect(summary.hasOverdue).toBe(false);
   });
 
@@ -125,8 +128,8 @@ describe("gamePrepItemsFor", () => {
       "2026-11-01",
       gamePrepItemsFor("Coastal Carolina"),
     );
-    expect(power5Summary.totalRequired).toBe(5);
-    expect(otherSummary.totalRequired).toBe(4);
+    expect(power5Summary.totalRequired).toBe(6);
+    expect(otherSummary.totalRequired).toBe(5);
   });
 });
 
@@ -164,6 +167,67 @@ describe("gamePrepItemsForGame", () => {
     const selectClips = items.find((i) => i.key === "select_clips")!;
     expect(prepItemDueDate(selectClips, "2026-12-01")).toBe("2026-11-27");
     expect(selectClips.dueNote).toBeUndefined();
+  });
+
+  it("has no Folder handoff deadline at all when the previous game is unknown", () => {
+    const items = gamePrepItemsForGame(
+      "Coastal Carolina",
+      "2026-12-01",
+      games,
+      null,
+    );
+    const handoff = items.find((i) => i.key === "folder_handoff")!;
+    expect(prepItemDueDate(handoff, "2026-12-01")).toBeNull();
+  });
+
+  it("points Folder handoff at the previous game's shootaround when we were home", () => {
+    const previous: PreviousGameInfo = { date: "2026-11-28", homeAway: "home" };
+    const items = gamePrepItemsForGame(
+      "Coastal Carolina",
+      "2026-12-01",
+      games,
+      previous,
+    );
+    const handoff = items.find((i) => i.key === "folder_handoff")!;
+    expect(prepItemDueDate(handoff, "2026-12-01")).toBe("2026-11-28");
+    expect(handoff.dueNote).toContain("shootaround");
+  });
+
+  it("points Folder handoff at the day before when we traveled for the previous game", () => {
+    const previous: PreviousGameInfo = { date: "2026-11-28", homeAway: "away" };
+    const items = gamePrepItemsForGame(
+      "Coastal Carolina",
+      "2026-12-01",
+      games,
+      previous,
+    );
+    const handoff = items.find((i) => i.key === "folder_handoff")!;
+    expect(prepItemDueDate(handoff, "2026-12-01")).toBe("2026-11-27");
+    expect(handoff.dueNote).toContain("trip");
+  });
+});
+
+describe("folderHandoffDueDate", () => {
+  it("is the previous game's own date when we were home for it", () => {
+    expect(folderHandoffDueDate({ date: "2026-11-28", homeAway: "home" })).toBe(
+      "2026-11-28",
+    );
+  });
+
+  it("is the day before when we traveled for the previous game", () => {
+    expect(folderHandoffDueDate({ date: "2026-11-28", homeAway: "away" })).toBe(
+      "2026-11-27",
+    );
+  });
+
+  it("is the day before for a neutral-site previous game too", () => {
+    expect(
+      folderHandoffDueDate({ date: "2026-11-28", homeAway: "neutral" }),
+    ).toBe("2026-11-27");
+  });
+
+  it("is null when there's no previous game to anchor off of", () => {
+    expect(folderHandoffDueDate(null)).toBeNull();
   });
 });
 
