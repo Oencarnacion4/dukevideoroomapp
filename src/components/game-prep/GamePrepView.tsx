@@ -3,12 +3,10 @@
 import { useState, useTransition } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import {
-  addOpponentGameAction,
   assignScoutAction,
   importOpponentScheduleAction,
   removeOpponentGameAction,
   removeScoutAction,
-  setOpponentEspnIdAction,
   togglePrepItemAction,
 } from "@/lib/actions/game-prep";
 import {
@@ -25,13 +23,12 @@ import { gameTitle, type GameSummary } from "@/lib/domain/games";
 import { addDays, formatShortDate } from "@/lib/domain/time";
 import { Card } from "@/components/ui/Card";
 import { Tag } from "@/components/ui/Tag";
-import { Select, Input, Textarea } from "@/components/ui/Field";
+import { Select, Textarea } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import type {
   GamePrepItemRow,
   GameScoutWithProfile,
-  OpponentEspnIdRow,
   OpponentGameRow,
 } from "@/lib/data/game-prep";
 
@@ -103,7 +100,6 @@ interface GamePrepViewProps {
   prepItems: GamePrepItemRow[];
   scouts: GameScoutWithProfile[];
   opponentGames: OpponentGameRow[];
-  opponentEspnIds: OpponentEspnIdRow[];
   assignableCrew: CrewOption[];
   isAdmin: boolean;
   today: string;
@@ -114,7 +110,6 @@ export function GamePrepView({
   prepItems,
   scouts,
   opponentGames,
-  opponentEspnIds,
   assignableCrew,
   isAdmin,
   today,
@@ -178,10 +173,6 @@ export function GamePrepView({
                   ? { date: previous.date, homeAway: previous.home_away }
                   : null
               }
-              espnId={
-                opponentEspnIds.find((e) => e.opponent === game.opponent)
-                  ?.espn_team_id ?? null
-              }
               assignableCrew={assignableCrew}
               isAdmin={isAdmin}
               today={today}
@@ -205,7 +196,6 @@ interface GameCardProps {
   scouts: GameScoutWithProfile[];
   opponentGames: OpponentGameRow[];
   previousGame: PreviousGameInfo | null;
-  espnId: string | null;
   assignableCrew: CrewOption[];
   isAdmin: boolean;
   today: string;
@@ -218,7 +208,6 @@ function GameCard({
   scouts,
   opponentGames,
   previousGame,
-  espnId,
   assignableCrew,
   isAdmin,
   today,
@@ -227,9 +216,6 @@ function GameCard({
   const [open, setOpen] = useState(defaultOpen);
   const [pending, startTransition] = useTransition();
   const [addTarget, setAddTarget] = useState("");
-  const [gameDate, setGameDate] = useState("");
-  const [gameLabel, setGameLabel] = useState("");
-  const [espnIdInput, setEspnIdInput] = useState(espnId ?? "");
   const { show } = useToast();
 
   const doneByKey: Partial<Record<GamePrepItemKey, boolean>> = {};
@@ -285,34 +271,10 @@ function GameCard({
       if (res.error) show(res.error);
     });
 
-  const addOpponentGame = () =>
-    startTransition(async () => {
-      if (!gameDate || !gameLabel) return;
-      const res = await addOpponentGameAction(
-        game.opponent,
-        gameDate,
-        null,
-        gameLabel,
-      );
-      if (res.error) show(res.error);
-      else {
-        setGameDate("");
-        setGameLabel("");
-      }
-    });
-
   const removeOpponentGame = (id: string) =>
     startTransition(async () => {
       const res = await removeOpponentGameAction(id);
       if (res.error) show(res.error);
-    });
-
-  const saveEspnId = () =>
-    startTransition(async () => {
-      if (!espnIdInput.trim()) return;
-      const res = await setOpponentEspnIdAction(game.opponent, espnIdInput);
-      if (res.error) show(res.error);
-      else show(`Auto-sync set up for ${game.opponent}.`);
     });
 
   const scoutNames = scouts
@@ -507,53 +469,6 @@ function GameCard({
                 )}
               </div>
             ))}
-            {isAdmin && (
-              <>
-                <div className="flex gap-2 pt-1">
-                  <Input
-                    type="date"
-                    value={gameDate}
-                    onChange={(e) => setGameDate(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Input
-                    type="text"
-                    placeholder="e.g. at Alabama"
-                    value={gameLabel}
-                    onChange={(e) => setGameLabel(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Button
-                    variant="secondary"
-                    disabled={!gameDate || !gameLabel || pending}
-                    onClick={addOpponentGame}
-                  >
-                    Add
-                  </Button>
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <Input
-                    type="text"
-                    placeholder="ESPN team id for auto-sync"
-                    value={espnIdInput}
-                    onChange={(e) => setEspnIdInput(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Button
-                    variant="secondary"
-                    disabled={!espnIdInput.trim() || pending}
-                    onClick={saveEspnId}
-                  >
-                    {espnId ? "Update" : "Set up"}
-                  </Button>
-                </div>
-                <p className="text-[10.5px] text-(--color-text-50)">
-                  Find it in the opponent&apos;s ESPN team page URL
-                  (…/team/_/id/<b>61</b>). Optional — games can also just be
-                  added by hand above.
-                </p>
-              </>
-            )}
           </div>
         </div>
       )}

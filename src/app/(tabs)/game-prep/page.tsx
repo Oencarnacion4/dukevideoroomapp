@@ -5,7 +5,6 @@ import { listGameShifts } from "@/lib/data/shifts";
 import {
   listGamePrepItems,
   listGameScouts,
-  listOpponentEspnIds,
   listOpponentGames,
 } from "@/lib/data/game-prep";
 import { distinctGames } from "@/lib/domain/games";
@@ -18,14 +17,13 @@ export default async function GamePrepPage() {
   if (!profile) redirect("/sign-in");
   if (profile.role === "masters") redirect("/classes");
 
-  const [crew, gameShifts, prepItems, scouts, opponentGames, opponentEspnIds] =
+  const [crew, gameShifts, prepItems, scouts, opponentGames] =
     await Promise.all([
       getAllProfiles(supabase),
       listGameShifts(supabase),
       listGamePrepItems(supabase),
       listGameScouts(supabase),
       listOpponentGames(supabase),
-      listOpponentEspnIds(supabase),
     ]);
 
   const games = distinctGames(gameShifts);
@@ -39,7 +37,6 @@ export default async function GamePrepPage() {
       prepItems={prepItems}
       scouts={scouts}
       opponentGames={opponentGames}
-      opponentEspnIds={opponentEspnIds}
       assignableCrew={assignableCrew}
       isAdmin={isAdmin}
       today={today}
