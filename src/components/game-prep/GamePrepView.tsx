@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import {
   addOpponentGameAction,
   assignScoutAction,
+  importOpponentScheduleAction,
   removeOpponentGameAction,
   removeScoutAction,
   setOpponentEspnIdAction,
@@ -23,7 +24,7 @@ import { gameTitle, type GameSummary } from "@/lib/domain/games";
 import { addDays, formatShortDate } from "@/lib/domain/time";
 import { Card } from "@/components/ui/Card";
 import { Tag } from "@/components/ui/Tag";
-import { Select, Input } from "@/components/ui/Field";
+import { Select, Input, Textarea } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import type {
@@ -40,6 +41,60 @@ interface CrewOption {
 
 function toOpponentGame(row: OpponentGameRow): OpponentGame {
   return { date: row.date, time: row.game_time, label: row.label };
+}
+
+/** One-time bulk import of every opponent's own games from the schedule-2026-27.json file — see parseFolderSchedule. */
+function ImportScheduleForm() {
+  const [open, setOpen] = useState(false);
+  const [raw, setRaw] = useState("");
+  const [pending, startTransition] = useTransition();
+  const { show } = useToast();
+
+  const runImport = () =>
+    startTransition(async () => {
+      const res = await importOpponentScheduleAction(raw);
+      if (res.error) show(res.error);
+      else {
+        show(`Imported ${res.imported} opponent games.`);
+        setRaw("");
+        setOpen(false);
+      }
+    });
+
+  return (
+    <div className="border border-(--color-divider) p-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between text-left text-[12.5px] font-medium text-(--color-accent-700)"
+      >
+        Import opponent schedule
+        {open ? (
+          <ChevronDown size={14} strokeWidth={1.5} />
+        ) : (
+          <ChevronRight size={14} strokeWidth={1.5} />
+        )}
+      </button>
+      {open && (
+        <div className="mt-2 flex flex-col gap-2">
+          <p className="text-[12px] text-(--color-text-62)">
+            Paste the whole schedule-2026-27.json file — it loads every
+            opponent&apos;s own games at once, so Select clips can follow when
+            they actually play instead of guessing.
+          </p>
+          <Textarea
+            value={raw}
+            onChange={(e) => setRaw(e.target.value)}
+            placeholder="Paste the schedule JSON here…"
+            className="font-mono text-[11px]"
+          />
+          <Button disabled={!raw.trim() || pending} onClick={runImport}>
+            Import
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface GamePrepViewProps {
@@ -77,6 +132,8 @@ export function GamePrepView({
           what&apos;s due when.
         </p>
       </div>
+
+      {isAdmin && <ImportScheduleForm />}
 
       <div className="flex flex-col gap-2">
         {upcoming.map((game) => {

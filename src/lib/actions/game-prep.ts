@@ -6,6 +6,7 @@ import { getCurrentProfile } from "@/lib/data/profiles";
 import {
   addGameScout,
   addOpponentGame,
+  bulkUpsertOpponentGames,
   removeGameScout,
   removeOpponentGame,
   setOpponentEspnId,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/data/game-prep";
 import { notify } from "@/lib/data/notifications";
 import type { GamePrepItemKey } from "@/lib/domain/game-prep";
+import { parseFolderSchedule } from "@/lib/domain/folder-schedule";
 
 function revalidateGamePrep() {
   revalidatePath("/game-prep");
@@ -171,4 +173,37 @@ export async function setOpponentEspnIdAction(
 
   revalidateGamePrep();
   return {};
+}
+
+/**
+ * One-time bulk import of a whole season's opponent games from the
+ * "Duke Basketball Folder Master Schedule" JSON (the same format the
+ * folder-tracker prototype reads) — paste the file's contents in once
+ * instead of typing each opponent's games in by hand.
+ */
+export async function importOpponentScheduleAction(
+  raw: string,
+): Promise<{ error?: string; imported?: number }> {
+  const supabase = await createClient();
+  const profile = await getCurrentProfile(supabase);
+  if (!profile || (profile.role !== "lead" && profile.role !== "staff"))
+    return { error: "Not allowed." };
+
+  const { games, errors } = parseFolderSchedule(raw);
+  if (games.length === 0) {
+    return {
+      error:
+        errors[0] ??
+        "Nothing recognizable in that — paste the whole schedule-2026-27.json file.",
+    };
+  }
+
+  try {
+    await bulkUpsertOpponentGames(supabase, games);
+  } catch (error) {
+    return { error: friendlyError(error) };
+  }
+
+  revalidateGamePrep();
+  return { imported: games.length };
 }

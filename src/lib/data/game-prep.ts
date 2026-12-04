@@ -100,14 +100,12 @@ export async function addGameScout(
   profileId: string,
   assignedBy: string,
 ): Promise<void> {
-  const { error } = await supabase
-    .from("game_scouts")
-    .insert({
-      game_date: gameDate,
-      opponent,
-      profile_id: profileId,
-      assigned_by: assignedBy,
-    });
+  const { error } = await supabase.from("game_scouts").insert({
+    game_date: gameDate,
+    opponent,
+    profile_id: profileId,
+    assigned_by: assignedBy,
+  });
   if (error) throw error;
 }
 
@@ -161,6 +159,30 @@ export async function removeOpponentGame(
   id: string,
 ): Promise<void> {
   const { error } = await supabase.from("opponent_games").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/** Bulk-imports a whole season's worth of opponent games at once — see parseFolderSchedule. */
+export async function bulkUpsertOpponentGames(
+  supabase: SupabaseClient,
+  games: {
+    opponent: string;
+    date: string;
+    time: string | null;
+    label: string;
+  }[],
+): Promise<void> {
+  if (games.length === 0) return;
+  const { error } = await supabase.from("opponent_games").upsert(
+    games.map((g) => ({
+      opponent: g.opponent,
+      date: g.date,
+      game_time: g.time,
+      label: g.label,
+      source: "manual",
+    })),
+    { onConflict: "opponent,date,label" },
+  );
   if (error) throw error;
 }
 
