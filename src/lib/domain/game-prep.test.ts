@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   GAME_PREP_ITEMS,
-  buildFolderScheduleRows,
+  buildFolderScheduleSections,
   folderHandoffDueDate,
   gamePrepItemsFor,
   gamePrepItemsForGame,
@@ -255,7 +255,7 @@ describe("selectClipsNeedsRecheck", () => {
   });
 });
 
-describe("buildFolderScheduleRows", () => {
+describe("buildFolderScheduleSections", () => {
   const games: GameSummary[] = [
     {
       date: "2026-11-28",
@@ -273,48 +273,112 @@ describe("buildFolderScheduleRows", () => {
     },
   ];
 
-  it("interleaves each game with its own required due dates, chronologically", () => {
-    const rows = buildFolderScheduleRows(games, {}, new Set(), "2026-11-20");
-    for (let i = 0; i < rows.length - 1; i++) {
-      expect(rows[i].date <= rows[i + 1].date).toBe(true);
-    }
-    const woffordGame = rows.find(
-      (r) => r.kind === "game" && r.opponent === "Wofford",
-    )!;
-    const coastalGame = rows.find(
-      (r) => r.kind === "game" && r.opponent === "Coastal Carolina",
-    )!;
-    expect(woffordGame.date).toBe("2026-11-28");
-    expect(coastalGame.date).toBe("2026-12-05");
-    // Three rows land on Wofford's game day (its own row, plus two of
-    // Coastal's due dates) — the game itself sorts first among the tie.
-    const tiedOnGameDay = rows.filter((r) => r.date === "2026-11-28");
-    expect(tiedOnGameDay.length).toBeGreaterThan(1);
-    expect(tiedOnGameDay[0]).toBe(woffordGame);
+  const opponentGamesByOpponent = {
+    Wofford: [
+      { date: "2026-11-20", time: "19:00", label: "Wofford vs. Elon" },
+      { date: "2026-11-24", time: "19:00", label: "Wofford at Furman" },
+    ],
+    "Coastal Carolina": [
+      {
+        date: "2026-11-30",
+        time: "19:00",
+        label: "Coastal Carolina vs. Charleston",
+      },
+    ],
+  };
+
+  it("builds one section per upcoming game, with Next/In two games headers", () => {
+    const sections = buildFolderScheduleSections(
+      games,
+      opponentGamesByOpponent,
+      new Set(),
+      "2026-11-20",
+    );
+    expect(sections).toHaveLength(2);
+    expect(sections[0]).toMatchObject({
+      afterOpponent: null,
+      nextOpponent: "Wofford",
+      inTwoGamesOpponent: "Coastal Carolina",
+    });
+    expect(sections[1]).toMatchObject({
+      afterOpponent: "Wofford",
+      nextOpponent: "Coastal Carolina",
+      inTwoGamesOpponent: null,
+    });
   });
 
-  it("drops games before today but keeps their deadlines out of the list too", () => {
-    const rows = buildFolderScheduleRows(games, {}, new Set(), "2026-12-01");
-    expect(rows.every((r) => r.opponent === "Coastal Carolina")).toBe(true);
+  it("lists each opponent game alongside its own update-due date, and the last one as final", () => {
+    const sections = buildFolderScheduleSections(
+      games,
+      opponentGamesByOpponent,
+      new Set(),
+      "2026-11-20",
+    );
+    const woffordRows = sections[0].rows;
+    expect(
+      woffordRows.find((r) => r.description === "Wofford vs. Elon"),
+    ).toMatchObject({ date: "2026-11-20", kind: "opponent_game" });
+    expect(woffordRows.find((r) => r.kind === "folder_update")).toMatchObject({
+      date: "2026-11-20",
+      opponent: "Wofford",
+    });
+    const finalUpdate = woffordRows.find(
+      (r) => r.kind === "folder_final_update",
+    )!;
+    expect(finalUpdate.date).toBe("2026-11-24");
+    const print = woffordRows.find((r) => r.kind === "folder_print")!;
+    expect(print.date).toBe("2026-11-25");
   });
 
-  it("times the away game's Folder handoff off the previous (home) game's own date", () => {
-    const rows = buildFolderScheduleRows(games, {}, new Set(), "2026-11-20");
-    const handoff = rows.find((r) => r.itemKey === "folder_handoff")!;
-    expect(handoff.date).toBe("2026-11-28");
-    expect(handoff.description).toContain("at Coastal Carolina");
+  it("places the next opponent's ready-for-handoff date in the PRECEDING section", () => {
+    const sections = buildFolderScheduleSections(
+      games,
+      opponentGamesByOpponent,
+      new Set(),
+      "2026-11-20",
+    );
+    const handoff = sections[0].rows.find((r) => r.kind === "folder_handoff")!;
+    expect(handoff.opponent).toBe("Coastal Carolina");
+    expect(handoff.date).toBe("2026-11-28"); // home game -> previous game's own date
+    expect(handoff.description).toContain("(Wofford tip)");
+    expect(sections[1].rows.some((r) => r.kind === "folder_handoff")).toBe(
+      false,
+    );
   });
 
-  it("marks a row done when its key is in doneKeys", () => {
-    const doneKeys = new Set(["2026-12-05|Coastal Carolina|ato_bob_sob"]);
-    const rows = buildFolderScheduleRows(games, {}, doneKeys, "2026-11-20");
-    const atoRow = rows.find(
-      (r) => r.itemKey === "ato_bob_sob" && r.opponent === "Coastal Carolina",
-    )!;
-    expect(atoRow.done).toBe(true);
-    const otherRow = rows.find(
-      (r) => r.itemKey === "blue_ribbon" && r.opponent === "Coastal Carolina",
-    )!;
-    expect(otherRow.done).toBe(false);
+  it("marks final-update and handoff rows done from doneKeys", () => {
+    const doneKeys = new Set([
+      "2026-11-28|Wofford|select_clips",
+      "2026-12-05|Coastal Carolina|folder_handoff",
+    ]);
+    const sections = buildFolderScheduleSections(
+      games,
+      opponentGamesByOpponent,
+      doneKeys,
+      "2026-11-20",
+    );
+    expect(
+      sections[0].rows.find((r) => r.kind === "folder_final_update")!.done,
+    ).toBe(true);
+    expect(
+      sections[0].rows.find((r) => r.kind === "folder_handoff")!.done,
+    ).toBe(true);
+    expect(
+      sections[1].rows.find((r) => r.kind === "folder_final_update")!.done,
+    ).toBe(false);
+  });
+
+  it("drops rows before today and prunes sections left with nothing to show", () => {
+    const sections = buildFolderScheduleSections(
+      games,
+      opponentGamesByOpponent,
+      new Set(),
+      "2026-11-25",
+    );
+    const woffordRows = sections[0].rows;
+    expect(woffordRows.every((r) => r.date >= "2026-11-25")).toBe(true);
+    expect(woffordRows.some((r) => r.description === "Wofford vs. Elon")).toBe(
+      false,
+    );
   });
 });

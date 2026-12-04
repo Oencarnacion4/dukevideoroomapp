@@ -4,7 +4,7 @@ import { getCurrentProfile } from "@/lib/data/profiles";
 import { listGameShifts } from "@/lib/data/shifts";
 import { listGamePrepItems, listOpponentGames } from "@/lib/data/game-prep";
 import {
-  buildFolderScheduleRows,
+  buildFolderScheduleSections,
   type OpponentGame,
 } from "@/lib/domain/game-prep";
 import { distinctGames } from "@/lib/domain/games";
@@ -41,7 +41,7 @@ export default async function FolderSchedulePage() {
   );
 
   const today = new Date().toISOString().slice(0, 10);
-  const rows = buildFolderScheduleRows(
+  const sections = buildFolderScheduleSections(
     games,
     opponentGamesByOpponent,
     doneKeys,
@@ -51,13 +51,21 @@ export default async function FolderSchedulePage() {
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-(--color-bg)">
       <OverlayHeader eyebrow="Game prep" title="Folder schedule" />
-      <div className="flex flex-1 flex-col gap-4 p-4 pb-24">
+      <div className="flex flex-1 flex-col gap-5 p-4 pb-24">
         <p className="text-[13px] text-(--color-text-62)">
-          Every upcoming game and every folder deadline that leads up to it, in
-          one chronological list — the same layout as the printed master
-          schedule.
+          Every opponent&apos;s own games, their folder&apos;s update/print
+          dates, and our games — the same Date / Game or folder deadline / Time
+          layout as the printed master schedule.
         </p>
-        <FolderScheduleTable rows={rows} today={today} />
+        {sections.length === 0 ? (
+          <p className="py-6 text-center text-[13px] text-(--color-text-50)">
+            Nothing upcoming yet.
+          </p>
+        ) : (
+          sections.map((section, i) => (
+            <FolderScheduleTable key={i} section={section} today={today} />
+          ))
+        )}
       </div>
     </div>
   );

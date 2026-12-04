@@ -229,70 +229,137 @@ export function gamePrepSummary(
   return { doneCount, totalRequired: required.length, hasOverdue };
 }
 
-/** One line of the chronological folder schedule — either a Duke game or a checklist item's due date. */
+/** One line of the chronological folder schedule — a Duke game, an opponent's own game, or one of their folder's lifecycle dates. */
+export type ScheduleRowKind =
+  | "duke_game"
+  | "opponent_game"
+  | "folder_update"
+  | "folder_final_update"
+  | "folder_print"
+  | "folder_handoff";
+
 export interface ScheduleRow {
   date: string;
   time: string | null;
   description: string;
-  kind: "game" | "deadline";
+  kind: ScheduleRowKind;
   opponent: string;
-  itemKey?: GamePrepItemKey;
   done?: boolean;
 }
 
+/** One window of the schedule, bounded by two consecutive Duke games — matches a page of the printed "AFTER DUKE PLAYS ___" master schedule. */
+export interface FolderScheduleSection {
+  afterOpponent: string | null;
+  nextOpponent: string;
+  inTwoGamesOpponent: string | null;
+  rows: ScheduleRow[];
+}
+
 /**
- * Flattens every upcoming game plus every one of its required checklist due
- * dates into a single chronological list — the same shape as the printed
- * "DUKE BASKETBALL FOLDER MASTER SCHEDULE" doc (Date | Description | Time),
- * instead of the app's per-opponent cards.
+ * Builds the chronological folder schedule, grouped the same way as the
+ * printed "DUKE BASKETBALL FOLDER MASTER SCHEDULE" doc: one section per
+ * upcoming Duke game ("AFTER DUKE PLAYS ___ / Next: ___ / In two games:
+ * ___"), each listing that opponent's own games with their folder's
+ * update/final-update/print dates, plus the following opponent's
+ * ready-for-handoff date once it's known.
  */
-export function buildFolderScheduleRows(
+export function buildFolderScheduleSections(
   games: GameSummary[],
   opponentGamesByOpponent: Record<string, OpponentGame[]>,
   doneKeys: Set<string>,
   today: string,
-): ScheduleRow[] {
-  const rows: ScheduleRow[] = [];
+): FolderScheduleSection[] {
   const titleFor = (game: GameSummary) =>
     gameTitle({ ...game, session_type: "Game" });
 
+  // Every row keyed by which game's section it belongs in — a handoff date
+  // is computed off the FOLLOWING game but shown a section early, since
+  // that's when the opponent is still "two games out" and getting ready.
+  const rowsByIdx = new Map<number, ScheduleRow[]>();
+  const pushRow = (idx: number, row: ScheduleRow) => {
+    const list = rowsByIdx.get(idx);
+    if (list) list.push(row);
+    else rowsByIdx.set(idx, [row]);
+  };
+
   games.forEach((game, idx) => {
-    if (game.date < today) return;
     const previous = idx > 0 ? games[idx - 1] : null;
-    rows.push({
+    const previousInfo: PreviousGameInfo | null = previous
+      ? { date: previous.date, homeAway: previous.home_away }
+      : null;
+
+    pushRow(idx, {
       date: game.date,
       time: game.start_time,
       description: titleFor(game),
-      kind: "game",
+      kind: "duke_game",
       opponent: game.opponent,
     });
 
-    const items = gamePrepItemsForGame(
-      game.opponent,
-      game.date,
-      opponentGamesByOpponent[game.opponent] ?? [],
-      previous ? { date: previous.date, homeAway: previous.home_away } : null,
-    );
-    for (const item of items) {
-      if (!item.required) continue;
-      const due = prepItemDueDate(item, game.date);
-      if (!due) continue;
-      rows.push({
-        date: due,
-        time: null,
-        description: `${item.label} due — ${titleFor(game)}`,
-        kind: "deadline",
+    const eligible = (opponentGamesByOpponent[game.opponent] ?? [])
+      .filter((g) => g.date < game.date)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    eligible.forEach((g, i) => {
+      pushRow(idx, {
+        date: g.date,
+        time: g.time,
+        description: g.label,
+        kind: "opponent_game",
         opponent: game.opponent,
-        itemKey: item.key,
-        done: doneKeys.has(`${game.date}|${game.opponent}|${item.key}`),
+      });
+      const isFinal = i === eligible.length - 1;
+      pushRow(idx, {
+        date: g.date,
+        time: null,
+        description: `${game.opponent} folder ${isFinal ? "final update" : "update"} due`,
+        kind: isFinal ? "folder_final_update" : "folder_update",
+        opponent: game.opponent,
+        done: isFinal
+          ? doneKeys.has(`${game.date}|${game.opponent}|select_clips`)
+          : undefined,
+      });
+    });
+    if (eligible.length > 0) {
+      const finalDue = eligible[eligible.length - 1].date;
+      pushRow(idx, {
+        date: addDays(finalDue, 1),
+        time: null,
+        description: `${game.opponent} folder printed and ready`,
+        kind: "folder_print",
+        opponent: game.opponent,
+      });
+    }
+
+    // This game's own folder's ready-for-handoff date is timed off the
+    // PRECEDING game, so it belongs in that game's section, not this one.
+    const handoffDue = folderHandoffDueDate(previousInfo);
+    if (handoffDue && previous) {
+      pushRow(idx - 1, {
+        date: handoffDue,
+        time: null,
+        description: `${game.opponent} folder ready for handoff (${previous.opponent} tip)`,
+        kind: "folder_handoff",
+        opponent: game.opponent,
+        done: doneKeys.has(`${game.date}|${game.opponent}|folder_handoff`),
       });
     }
   });
 
-  return rows.sort((a, b) => {
-    const byDate = a.date.localeCompare(b.date);
-    if (byDate !== 0) return byDate;
-    if (a.kind === b.kind) return 0;
-    return a.kind === "game" ? -1 : 1;
+  const sections: FolderScheduleSection[] = [];
+  games.forEach((game, idx) => {
+    const rows = (rowsByIdx.get(idx) ?? [])
+      .filter((r) => r.date >= today)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (rows.length === 0) return;
+    const previous = idx > 0 ? games[idx - 1] : null;
+    const next = idx + 1 < games.length ? games[idx + 1] : null;
+    sections.push({
+      afterOpponent: previous ? previous.opponent : null,
+      nextOpponent: game.opponent,
+      inTwoGamesOpponent: next ? next.opponent : null,
+      rows,
+    });
   });
+
+  return sections;
 }
