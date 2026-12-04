@@ -68,7 +68,10 @@ export function labelToPgTime(label: string): string {
 }
 
 /** Hours between two labels, or null for an open-ended shift. */
-export function durationHours(start: string, end: string | null): number | null {
+export function durationHours(
+  start: string,
+  end: string | null,
+): number | null {
   if (end === null) return null;
   const a = toMinutes(start);
   const b = toMinutes(end);
@@ -76,7 +79,15 @@ export function durationHours(start: string, end: string | null): number | null 
   return (b - a) / 60;
 }
 
-export const DAYS: readonly DayOfWeek[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const DAYS: readonly DayOfWeek[] = [
+  "Mon",
+  "Tue",
+  "Wed",
+  "Thu",
+  "Fri",
+  "Sat",
+  "Sun",
+];
 
 /** The DAYS abbreviation for a "YYYY-MM-DD" date, e.g. "2026-09-08" -> "Tue". */
 export function dayOfWeekFor(dateStr: string): DayOfWeek {
@@ -99,6 +110,13 @@ export function addDays(dateStr: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Whole days from `from` to `to` (positive when `to` is later) — addDays(from, daysBetween(from, to)) === to. */
+export function daysBetween(from: string, to: string): number {
+  const a = new Date(`${from}T00:00:00`).getTime();
+  const b = new Date(`${to}T00:00:00`).getTime();
+  return Math.round((b - a) / 86400000);
+}
+
 /** "2026-09-08" -> "Sep 8" */
 export function formatShortDate(dateStr: string): string {
   const d = new Date(`${dateStr}T00:00:00`);
@@ -113,7 +131,11 @@ export function formatWeekLabel(weekStart: string): string {
 
 /** Resolves a "?week=YYYY-MM-DD" search param to a valid Monday, falling back to the current week. */
 export function resolveWeekParam(week: string | undefined): string {
-  if (week && /^\d{4}-\d{2}-\d{2}$/.test(week) && !Number.isNaN(new Date(`${week}T00:00:00`).getTime())) {
+  if (
+    week &&
+    /^\d{4}-\d{2}-\d{2}$/.test(week) &&
+    !Number.isNaN(new Date(`${week}T00:00:00`).getTime())
+  ) {
     return getWeekStart(new Date(`${week}T00:00:00`));
   }
   return getWeekStart();

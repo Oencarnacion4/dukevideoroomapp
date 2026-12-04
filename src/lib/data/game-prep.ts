@@ -31,10 +31,16 @@ export interface GameScoutWithProfile extends GameScoutRow {
  * (undefined_table) is Postgres's, in case it ever reaches us unwrapped.
  */
 function isMissingTable(error: { code?: string; message?: string }): boolean {
-  return error.code === "PGRST205" || error.code === "42P01" || !!error.message?.includes("schema cache");
+  return (
+    error.code === "PGRST205" ||
+    error.code === "42P01" ||
+    !!error.message?.includes("schema cache")
+  );
 }
 
-export async function listGamePrepItems(supabase: SupabaseClient): Promise<GamePrepItemRow[]> {
+export async function listGamePrepItems(
+  supabase: SupabaseClient,
+): Promise<GamePrepItemRow[]> {
   const { data, error } = await supabase
     .from("game_prep_items")
     .select("*, done_by_profile:done_by(id, full_name)");
@@ -45,8 +51,12 @@ export async function listGamePrepItems(supabase: SupabaseClient): Promise<GameP
   return data as unknown as GamePrepItemRow[];
 }
 
-export async function listGameScouts(supabase: SupabaseClient): Promise<GameScoutWithProfile[]> {
-  const { data, error } = await supabase.from("game_scouts").select("*, profile:profile_id(id, full_name)");
+export async function listGameScouts(
+  supabase: SupabaseClient,
+): Promise<GameScoutWithProfile[]> {
+  const { data, error } = await supabase
+    .from("game_scouts")
+    .select("*, profile:profile_id(id, full_name)");
   if (error) {
     if (isMissingTable(error)) return [];
     throw error;
@@ -92,11 +102,97 @@ export async function addGameScout(
 ): Promise<void> {
   const { error } = await supabase
     .from("game_scouts")
-    .insert({ game_date: gameDate, opponent, profile_id: profileId, assigned_by: assignedBy });
+    .insert({
+      game_date: gameDate,
+      opponent,
+      profile_id: profileId,
+      assigned_by: assignedBy,
+    });
   if (error) throw error;
 }
 
-export async function removeGameScout(supabase: SupabaseClient, id: string): Promise<void> {
+export async function removeGameScout(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<void> {
   const { error } = await supabase.from("game_scouts").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export interface OpponentGameRow {
+  id: string;
+  opponent: string;
+  date: string;
+  game_time: string | null;
+  label: string;
+  source: "espn" | "manual";
+}
+
+/** Every opponent's own games on file (any source) — small table, fetched whole like game_scouts/game_prep_items. */
+export async function listOpponentGames(
+  supabase: SupabaseClient,
+): Promise<OpponentGameRow[]> {
+  const { data, error } = await supabase.from("opponent_games").select("*");
+  if (error) {
+    if (isMissingTable(error)) return [];
+    throw error;
+  }
+  return data;
+}
+
+export async function addOpponentGame(
+  supabase: SupabaseClient,
+  opponent: string,
+  date: string,
+  time: string | null,
+  label: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("opponent_games")
+    .upsert(
+      { opponent, date, game_time: time, label, source: "manual" },
+      { onConflict: "opponent,date,label" },
+    );
+  if (error) throw error;
+}
+
+export async function removeOpponentGame(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<void> {
+  const { error } = await supabase.from("opponent_games").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export interface OpponentEspnIdRow {
+  opponent: string;
+  espn_team_id: string;
+}
+
+export async function listOpponentEspnIds(
+  supabase: SupabaseClient,
+): Promise<OpponentEspnIdRow[]> {
+  const { data, error } = await supabase
+    .from("opponent_espn_ids")
+    .select("opponent, espn_team_id");
+  if (error) {
+    if (isMissingTable(error)) return [];
+    throw error;
+  }
+  return data;
+}
+
+export async function setOpponentEspnId(
+  supabase: SupabaseClient,
+  opponent: string,
+  espnTeamId: string,
+  setBy: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("opponent_espn_ids")
+    .upsert(
+      { opponent, espn_team_id: espnTeamId, set_by: setBy },
+      { onConflict: "opponent" },
+    );
   if (error) throw error;
 }
